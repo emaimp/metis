@@ -4,17 +4,20 @@
   "version": "0.1.0",
   "identifier": "com.immp.metis",
   "build": {
-    "beforeDevCommand": "pnpm dev",
+    "beforeDevCommand": "pnpm run dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "pnpm build",
+    "beforeBuildCommand": "pnpm run build",
     "frontendDist": "../dist"
   },
   "app": {
     "windows": [
       {
-        "title": "metis",
-        "width": 800,
-        "height": 600
+        "title": "talos",
+        "width": 1280,
+        "height": 720,
+        "center": true,
+        "minWidth": 1280,
+        "minHeight": 720
       }
     ],
     "security": {
