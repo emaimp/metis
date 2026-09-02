@@ -1,8 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { FileText, Image as ImageIcon, Plus, Send, X } from "lucide-react";
+import { fileFromPath, pickDocumentViaDialog } from "../../services/fs";
+import ToolMentionMenu from "./ToolMentionMenu";
 
 interface Props {
-  onSend: (message: string, file: File | null, fileKind: "document" | "image" | null) => void;
+  onSend: (
+    message: string,
+    file: File | null,
+    fileKind: "document" | "image" | null,
+    filePath?: string | null
+  ) => void;
   disabled?: boolean;
 }
 
@@ -13,25 +20,92 @@ export default function ChatInput({ onSend, disabled }: Props) {
   const [value, setValue] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [fileKind, setFileKind] = useState<"document" | "image" | null>(null);
+  const [filePath, setFilePath] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [mentionOpen, setMentionOpen] = useState(false);
+  const [mentionQuery, setMentionQuery] = useState("");
+  const [mentionStart, setMentionStart] = useState<number | null>(null);
+
   const docInputRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const mentionRef = useRef<HTMLDivElement>(null);
 
   const canSend = (value.trim().length > 0 || file !== null) && !disabled;
 
-  // Close submenu when clicking outside
+  // Close submenus when clicking outside
   useEffect(() => {
-    if (!menuOpen) return;
+    if (!menuOpen && !mentionOpen) return;
     const handler = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setMenuOpen(false);
-      }
+      if (menuRef.current && menuRef.current.contains(e.target as Node)) return;
+      if (mentionRef.current && mentionRef.current.contains(e.target as Node)) return;
+      setMenuOpen(false);
+      setMentionOpen(false);
     };
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
-  }, [menuOpen]);
+  }, [menuOpen, mentionOpen]);
+
+  // Detect @ mention isolated at the start (to avoid emails)
+  // Trigger only when the trimmed text before cursor starts with "@"
+  const detectMention = (text: string, cursorPos: number) => {
+    const beforeCursor = text.slice(0, cursorPos);
+    const trimmed = beforeCursor.trimStart();
+    if (!trimmed.startsWith("@")) {
+      setMentionOpen(false);
+      return;
+    }
+    // Extract token after @ up to cursor (stop at space)
+    const atIndex = beforeCursor.lastIndexOf("@");
+    // Ensure @ is isolated at the start: only whitespace before it (or at position 0 after trim)
+    const beforeAt = beforeCursor.slice(0, atIndex);
+    if (beforeAt.trim().length !== 0) {
+      setMentionOpen(false);
+      return;
+    }
+    const query = beforeCursor.slice(atIndex + 1);
+    // If query contains space, the token ended
+    if (query.includes(" ")) {
+      setMentionOpen(false);
+      return;
+    }
+    // Show menu for prefix of @tool_rename
+    if ("tool_rename".startsWith(query.toLowerCase()) || query.length === 0) {
+      setMentionOpen(true);
+      setMentionQuery(query);
+      setMentionStart(atIndex);
+    } else {
+      setMentionOpen(false);
+    }
+  };
+
+  const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const newVal = e.target.value;
+    setValue(newVal);
+    detectMention(newVal, e.target.selectionStart);
+  };
+
+  const handleSelectMention = (id: string) => {
+    if (mentionStart === null || !textareaRef.current) return;
+    const cursorPos = textareaRef.current.selectionStart;
+    const before = value.slice(0, mentionStart);
+    const after = value.slice(cursorPos);
+    // Preserve text before and after cursor, replace @query with @tool_rename + space
+    const newValue = `${before}${id} ${after}`;
+    setValue(newValue);
+    setMentionOpen(false);
+    setMentionQuery("");
+    // Move cursor after inserted tool + space
+    requestAnimationFrame(() => {
+      if (textareaRef.current) {
+        const newPos = before.length + id.length + 1;
+        textareaRef.current.focus();
+        textareaRef.current.setSelectionRange(newPos, newPos);
+      }
+    });
+  };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>, kind: "document" | "image") => {
     const f = e.target.files?.[0] ?? null;
@@ -40,17 +114,27 @@ export default function ChatInput({ onSend, disabled }: Props) {
     if (!f) return;
 
     // Only one attachment at a time — replace previous
-    if (file) {
-      setFile(f);
-      setFileKind(kind);
-      setError(null);
-      setMenuOpen(false);
-      return;
-    }
     setFile(f);
     setFileKind(kind);
+    setFilePath(null);
     setError(null);
     setMenuOpen(false);
+  };
+
+  // Native Tauri dialog for documents (gives real path for rename)
+  const handlePickDocumentNative = async () => {
+    try {
+      const picked = await pickDocumentViaDialog();
+      if (!picked) return;
+      const f = await fileFromPath(picked.path);
+      setFile(f);
+      setFileKind("document");
+      setFilePath(picked.path);
+      setError(null);
+      setMenuOpen(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to pick document");
+    }
   };
 
   const handleSend = () => {
@@ -61,25 +145,46 @@ export default function ChatInput({ onSend, disabled }: Props) {
       setError("Please type a message to send with the file");
       return;
     }
-    onSend(msg, file, fileKind);
+    onSend(msg, file, fileKind, filePath);
     setValue("");
     setFile(null);
     setFileKind(null);
+    setFilePath(null);
     setError(null);
     setMenuOpen(false);
+    setMentionOpen(false);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (mentionOpen) {
+      if (e.key === "Enter" || e.key === "Tab") {
+        e.preventDefault();
+        handleSelectMention("@tool_rename");
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setMentionOpen(false);
+        return;
+      }
+    }
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       handleSend();
     }
   };
 
+  const handleSelect = () => {
+    // Also detect on cursor move (arrow keys, click)
+    const el = textareaRef.current;
+    if (!el) return;
+    detectMention(el.value, el.selectionStart);
+  };
+
   return (
     <div className="shrink-0 border-t border-zinc-800 bg-zinc-950 p-3 sm:p-4">
       <div className="mx-auto max-w-3xl">
-        {/* Hidden file inputs */}
+        {/* Hidden file inputs (fallback for web) */}
         <input
           ref={docInputRef}
           type="file"
@@ -112,6 +217,7 @@ export default function ChatInput({ onSend, disabled }: Props) {
               onClick={() => {
                 setFile(null);
                 setFileKind(null);
+                setFilePath(null);
                 setError(null);
               }}
               className="ml-2 shrink-0 rounded-full p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
@@ -149,7 +255,7 @@ export default function ChatInput({ onSend, disabled }: Props) {
                 <button
                   type="button"
                   role="menuitem"
-                  onClick={() => docInputRef.current?.click()}
+                  onClick={handlePickDocumentNative}
                   className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-zinc-200 hover:bg-zinc-800"
                 >
                   <FileText className="h-4 w-4" />
@@ -168,16 +274,32 @@ export default function ChatInput({ onSend, disabled }: Props) {
             )}
           </div>
 
-          <textarea
-            rows={1}
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder={disabled ? "Sending..." : "Type a message... (Enter to send)"}
-            disabled={disabled}
-            className="max-h-32 flex-1 resize-none bg-transparent py-2 text-sm text-white placeholder:text-zinc-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
-            aria-label="Chat input"
-          />
+          {/* Textarea with mention detection */}
+          <div className="relative flex-1">
+            <textarea
+              ref={textareaRef}
+              rows={1}
+              value={value}
+              onChange={handleChange}
+              onKeyDown={handleKeyDown}
+              onSelect={handleSelect}
+              onClick={handleSelect}
+              placeholder={disabled ? "Sending..." : "Type a message... (Enter to send, @ for tools)"}
+              disabled={disabled}
+              className="max-h-32 w-full resize-none bg-transparent py-2 text-sm text-white placeholder:text-zinc-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+              aria-label="Chat input"
+            />
+            {/* Tool mention submenu — appears upward */}
+            {mentionOpen && (
+              <div ref={mentionRef} className="absolute bottom-full left-0 mb-2">
+                <ToolMentionMenu
+                  query={mentionQuery}
+                  onSelect={handleSelectMention}
+                  onClose={() => setMentionOpen(false)}
+                />
+              </div>
+            )}
+          </div>
 
           <button
             type="button"
@@ -192,7 +314,7 @@ export default function ChatInput({ onSend, disabled }: Props) {
         </div>
 
         <p className="mt-2 text-center text-[11px] text-zinc-500">
-          {file ? "One file at a time • Message will be sent with the attachment" : "Press Enter to send • Shift+Enter for new line"}
+          {file ? "One file at a time • Message will be sent with the attachment" : "Press Enter to send • Shift+Enter for new line • Type @ for tools"}
         </p>
       </div>
     </div>

@@ -1,0 +1,54 @@
+import { invoke } from "@tauri-apps/api/core";
+import { open } from "@tauri-apps/plugin-dialog";
+
+// Pick a document via native Tauri dialog — returns path and File-like info
+// Any path the user picks defines the fs scope dynamically
+export async function pickDocumentViaDialog(): Promise<{ path: string; name: string; dir: string } | null> {
+  const selected = await open({
+    multiple: false,
+    filters: [
+      {
+        name: "Documents",
+        extensions: ["txt", "pdf", "docx"],
+      },
+    ],
+  });
+
+  if (!selected || typeof selected !== "string") return null;
+
+  const path = selected as string;
+  const name = path.split(/[/\\]/).pop() ?? path;
+  const dir = path.slice(0, path.length - name.length).replace(/[/\\]$/, "");
+
+  return { path, name, dir };
+}
+
+// Read a file from disk via path and create a File object for FormData
+// For Tauri, we need to read bytes via fs plugin and construct File
+import { readFile } from "@tauri-apps/plugin-fs";
+
+export async function fileFromPath(path: string): Promise<File> {
+  const bytes = await readFile(path);
+  const name = path.split(/[/\\]/).pop() ?? "document";
+  // bytes is Uint8Array
+  const blob = new Blob([bytes as unknown as BlobPart]);
+  return new File([blob], name);
+}
+
+// Get existing files CSV for the LLM (automatic per directory + extension)
+// Uses the Rust command get_existing_files
+export async function getExistingFilesCsv(dir: string, extension: string): Promise<string> {
+  try {
+    const ext = extension.startsWith(".") ? extension.slice(1) : extension;
+    const files = await invoke<string[]>("get_existing_files", { dir, extension: ext });
+    return files.join(",");
+  } catch {
+    return "";
+  }
+}
+
+// Invoke the Rust rename_file command
+export async function renameFile(oldPath: string, newName: string): Promise<string> {
+  const newPath = await invoke<string>("rename_file", { oldPath, newName });
+  return newPath;
+}

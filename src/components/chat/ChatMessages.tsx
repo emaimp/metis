@@ -2,10 +2,14 @@ import { useEffect, useRef } from "react";
 import type { Message } from "../../types/chat";
 import ChatMessage from "./ChatMessage";
 import WelcomePlaceholder from "./WelcomePlaceholder";
+import ToolRenameCard from "./ToolRenameCard";
 
 interface Props {
   messages: Message[];
   isLoading?: boolean;
+  renamingId?: string | null;
+  onRenameConfirm?: (id: string) => void;
+  onRenameCancel?: (id: string) => void;
 }
 
 // Animated typing indicator while waiting for the assistant
@@ -28,7 +32,7 @@ function TypingIndicator() {
   );
 }
 
-export default function ChatMessages({ messages, isLoading }: Props) {
+export default function ChatMessages({ messages, isLoading, renamingId, onRenameConfirm, onRenameCancel }: Props) {
   const bottomRef = useRef<HTMLDivElement>(null);
 
   // Auto-scroll to the latest message
@@ -45,7 +49,23 @@ export default function ChatMessages({ messages, isLoading }: Props) {
     <div className="flex-1 overflow-y-auto bg-zinc-950">
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-6 sm:px-6">
         {messages.map((m) => (
-          <ChatMessage key={m.id} message={m} />
+          <div key={m.id} className="flex flex-col gap-2">
+            <ChatMessage message={m} />
+            {/* Tool card — shown below the assistant bubble for rename results */}
+            {m.toolMeta?.kind === "rename" && (
+              <div className="ml-11 max-w-[75%]">
+                <ToolRenameCard
+                  oldName={m.toolMeta.oldName}
+                  newName={m.toolMeta.newName ?? ""}
+                  extension={m.toolMeta.extension}
+                  sentinel={m.toolMeta.sentinel}
+                  loading={renamingId === m.id}
+                  onConfirm={() => onRenameConfirm?.(m.id)}
+                  onCancel={() => onRenameCancel?.(m.id)}
+                />
+              </div>
+            )}
+          </div>
         ))}
         {isLoading && <TypingIndicator />}
         <div ref={bottomRef} />
