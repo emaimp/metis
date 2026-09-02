@@ -52,12 +52,12 @@ export default function ChatContainer({ onLoadingChange }: Props) {
   ) => {
     const isRename = text.includes("@tool_rename");
 
-    // Client validation: @tool_rename requires a document (docs/TOOLS.md)
-    if (isRename && (!file || fileKind !== "document")) {
+    // Client validation: @tool_rename requires an attachment (document or image)
+    if (isRename && !file) {
       const systemMsg: Message = {
         id: `s-${Date.now()}`,
         role: "system",
-        content: "Mention @tool_rename requires a document attachment. Please attach a .txt, .pdf or .docx file via the + button.",
+        content: "Mention @tool_rename requires a file attachment. Please attach a document (.txt, .pdf, .docx) or image (.png, .jpg, .jpeg, .gif, .webp, .bmp) via the + button.",
         timestamp: nowTime(),
         status: "error",
       };

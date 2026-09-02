@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { FileText, FolderOpen, Image as ImageIcon, Plus, Send, X } from "lucide-react";
-import { fileFromPath, listSupportedFiles, pickDirectoryViaDialog, pickDocumentViaDialog } from "../../services/fs";
+import { fileFromPath, listSupportedFiles, pickDirectoryViaDialog, pickDocumentViaDialog, pickImageViaDialog } from "../../services/fs";
 import ToolMentionMenu from "./ToolMentionMenu";
 
 interface Props {
@@ -137,7 +137,7 @@ export default function ChatInput({ onSend, onBulkSend, disabled }: Props) {
     setMenuOpen(false);
   };
 
-  // Native Tauri dialog for documents (gives real path for rename)
+  // Native Tauri dialog for documents/images (gives real path for rename)
   const handlePickDocumentNative = async () => {
     try {
       const picked = await pickDocumentViaDialog();
@@ -151,6 +151,22 @@ export default function ChatInput({ onSend, onBulkSend, disabled }: Props) {
       setMenuOpen(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to pick document");
+    }
+  };
+
+  const handlePickImageNative = async () => {
+    try {
+      const picked = await pickImageViaDialog();
+      if (!picked) return;
+      const f = await fileFromPath(picked.path);
+      clearBulk();
+      setFile(f);
+      setFileKind("image");
+      setFilePath(picked.path);
+      setError(null);
+      setMenuOpen(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to pick image");
     }
   };
 
@@ -337,7 +353,7 @@ export default function ChatInput({ onSend, onBulkSend, disabled }: Props) {
                 <button
                   type="button"
                   role="menuitem"
-                  onClick={() => imageInputRef.current?.click()}
+                  onClick={handlePickImageNative}
                   className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-zinc-200 hover:bg-zinc-800"
                 >
                   <ImageIcon className="h-4 w-4" />
@@ -352,7 +368,7 @@ export default function ChatInput({ onSend, onBulkSend, disabled }: Props) {
                 >
                   <FolderOpen className="h-4 w-4" />
                   <span>
-                    Folder <span className="text-xs font-normal text-zinc-500">(multiple file analysis)</span>
+                    Folder <span className="text-xs font-normal text-zinc-500">(all supported files)</span>
                   </span>
                 </button>
               </div>

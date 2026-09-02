@@ -24,6 +24,27 @@ export async function pickDocumentViaDialog(): Promise<{ path: string; name: str
   return { path, name, dir };
 }
 
+// Pick an image via native Tauri dialog — returns path and File-like info
+export async function pickImageViaDialog(): Promise<{ path: string; name: string; dir: string } | null> {
+  const selected = await open({
+    multiple: false,
+    filters: [
+      {
+        name: "Images",
+        extensions: ["png", "jpg", "jpeg", "gif", "webp", "bmp"],
+      },
+    ],
+  });
+
+  if (!selected || typeof selected !== "string") return null;
+
+  const path = selected as string;
+  const name = path.split(/[/\\]/).pop() ?? path;
+  const dir = path.slice(0, path.length - name.length).replace(/[/\\]$/, "");
+
+  return { path, name, dir };
+}
+
 // Pick multiple documents via native dialog
 export async function pickMultipleDocumentsViaDialog(): Promise<string[]> {
   const selected = await open({
