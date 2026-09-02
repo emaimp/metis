@@ -96,13 +96,67 @@ fn get_existing_files(dir: String, extension: String) -> Result<Vec<String>, Str
     Ok(files)
 }
 
+/// Supported extensions for bulk operations (docs + images).
+const SUPPORTED_EXTS: &[&str] = &[
+    "txt", "pdf", "docx", // documents
+    "png", "jpg", "jpeg", "gif", "webp", "bmp", // images
+];
+
+fn is_supported_ext(ext: &str) -> bool {
+    let lower = ext.to_lowercase();
+    SUPPORTED_EXTS.contains(&lower.as_str())
+}
+
+fn is_hidden_file_name(name: &str) -> bool {
+    name.starts_with('.')
+}
+
+/// List supported files (docs + images) in a directory (non-recursive, excludes hidden files). Used for bulk rename.
+#[tauri::command]
+fn list_supported_files(dir: String) -> Result<Vec<String>, String> {
+    let dir_path = Path::new(&dir);
+    if !dir_path.exists() || !dir_path.is_dir() {
+        return Err(format!("Directory does not exist: {}", dir));
+    }
+
+    let entries = std::fs::read_dir(dir_path).map_err(|e| format!("Failed to read dir: {}", e))?;
+    let mut files = Vec::new();
+
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let name = match path.file_name().and_then(|n| n.to_str()) {
+            Some(n) => n,
+            None => continue,
+        };
+        if is_hidden_file_name(name) {
+            continue;
+        }
+        if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+            if is_supported_ext(ext) {
+                files.push(path.to_string_lossy().to_string());
+            }
+        }
+    }
+
+    files.sort();
+    Ok(files)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
-        .invoke_handler(tauri::generate_handler![greet, rename_file, get_existing_files])
+        .invoke_handler(tauri::generate_handler![
+            greet,
+            rename_file,
+            get_existing_files,
+            list_supported_files
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

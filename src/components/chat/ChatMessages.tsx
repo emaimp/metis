@@ -3,6 +3,7 @@ import type { Message } from "../../types/chat";
 import ChatMessage from "./ChatMessage";
 import WelcomePlaceholder from "./WelcomePlaceholder";
 import ToolRenameCard from "./ToolRenameCard";
+import BulkRenamePreview from "./BulkRenamePreview";
 
 interface Props {
   messages: Message[];
@@ -10,6 +11,8 @@ interface Props {
   renamingId?: string | null;
   onRenameConfirm?: (id: string) => void;
   onRenameCancel?: (id: string) => void;
+  onBulkApply?: (id: string) => void;
+  onBulkCancel?: (id: string) => void;
 }
 
 // Animated typing indicator while waiting for the assistant
@@ -32,7 +35,15 @@ function TypingIndicator() {
   );
 }
 
-export default function ChatMessages({ messages, isLoading, renamingId, onRenameConfirm, onRenameCancel }: Props) {
+export default function ChatMessages({
+  messages,
+  isLoading,
+  renamingId,
+  onRenameConfirm,
+  onRenameCancel,
+  onBulkApply,
+  onBulkCancel,
+}: Props) {
   const bottomRef = useRef<HTMLDivElement>(null);
 
   // Auto-scroll to the latest message
@@ -51,7 +62,7 @@ export default function ChatMessages({ messages, isLoading, renamingId, onRename
         {messages.map((m) => (
           <div key={m.id} className="flex flex-col gap-2">
             <ChatMessage message={m} />
-            {/* Tool card — shown below the assistant bubble for rename results */}
+            {/* Single rename card */}
             {m.toolMeta?.kind === "rename" && (
               <div className="ml-11 max-w-[75%]">
                 <ToolRenameCard
@@ -62,6 +73,20 @@ export default function ChatMessages({ messages, isLoading, renamingId, onRename
                   loading={renamingId === m.id}
                   onConfirm={() => onRenameConfirm?.(m.id)}
                   onCancel={() => onRenameCancel?.(m.id)}
+                />
+              </div>
+            )}
+            {/* Bulk rename preview */}
+            {m.toolMeta?.kind === "bulk_rename" && (
+              <div className="ml-11 max-w-[90%]">
+                <BulkRenamePreview
+                  items={m.toolMeta.items}
+                  dir={m.toolMeta.dir}
+                  phase={m.toolMeta.phase}
+                  progress={m.toolMeta.progress}
+                  applying={renamingId === m.id}
+                  onApplyAll={() => onBulkApply?.(m.id)}
+                  onCancel={() => onBulkCancel?.(m.id)}
                 />
               </div>
             )}

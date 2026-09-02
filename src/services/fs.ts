@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
+import { readFile } from "@tauri-apps/plugin-fs";
 
 // Pick a document via native Tauri dialog — returns path and File-like info
 // Any path the user picks defines the fs scope dynamically
@@ -23,10 +24,41 @@ export async function pickDocumentViaDialog(): Promise<{ path: string; name: str
   return { path, name, dir };
 }
 
+// Pick multiple documents via native dialog
+export async function pickMultipleDocumentsViaDialog(): Promise<string[]> {
+  const selected = await open({
+    multiple: true,
+    filters: [
+      {
+        name: "Documents",
+        extensions: ["txt", "pdf", "docx"],
+      },
+    ],
+  });
+  if (!selected) return [];
+  if (Array.isArray(selected)) return selected as string[];
+  if (typeof selected === "string") return [selected as string];
+  return [];
+}
+
+// Pick a directory via native dialog
+export async function pickDirectoryViaDialog(): Promise<string | null> {
+  const selected = await open({
+    multiple: false,
+    directory: true,
+  });
+  if (!selected || typeof selected !== "string") return null;
+  return selected as string;
+}
+
+// List supported document files in a directory (non-recursive, excludes hidden)
+export async function listSupportedFiles(dir: string): Promise<string[]> {
+  const files = await invoke<string[]>("list_supported_files", { dir });
+  return files;
+}
+
 // Read a file from disk via path and create a File object for FormData
 // For Tauri, we need to read bytes via fs plugin and construct File
-import { readFile } from "@tauri-apps/plugin-fs";
-
 export async function fileFromPath(path: string): Promise<File> {
   const bytes = await readFile(path);
   const name = path.split(/[/\\]/).pop() ?? "document";

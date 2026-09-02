@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { FileText, Image as ImageIcon, Plus, Send, X } from "lucide-react";
-import { fileFromPath, pickDocumentViaDialog } from "../../services/fs";
+import { FileText, FolderOpen, Image as ImageIcon, Plus, Send, X } from "lucide-react";
+import { fileFromPath, listSupportedFiles, pickDirectoryViaDialog, pickDocumentViaDialog } from "../../services/fs";
 import ToolMentionMenu from "./ToolMentionMenu";
 
 interface Props {
@@ -10,17 +10,20 @@ interface Props {
     fileKind: "document" | "image" | null,
     filePath?: string | null
   ) => void;
+  onBulkSend?: (message: string, paths: string[], dir: string) => void;
   disabled?: boolean;
 }
 
 const DOC_ACCEPT = ".txt,.pdf,.docx";
 const IMAGE_ACCEPT = ".png,.jpg,.jpeg,.gif,.webp,.bmp";
 
-export default function ChatInput({ onSend, disabled }: Props) {
+export default function ChatInput({ onSend, onBulkSend, disabled }: Props) {
   const [value, setValue] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [fileKind, setFileKind] = useState<"document" | "image" | null>(null);
   const [filePath, setFilePath] = useState<string | null>(null);
+  const [bulkPaths, setBulkPaths] = useState<string[]>([]);
+  const [bulkDir, setBulkDir] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [mentionOpen, setMentionOpen] = useState(false);
@@ -33,7 +36,8 @@ export default function ChatInput({ onSend, disabled }: Props) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const mentionRef = useRef<HTMLDivElement>(null);
 
-  const canSend = (value.trim().length > 0 || file !== null) && !disabled;
+  const hasBulk = bulkPaths.length > 0;
+  const canSend = (value.trim().length > 0 || file !== null || hasBulk) && !disabled;
 
   // Close submenus when clicking outside
   useEffect(() => {
@@ -107,13 +111,25 @@ export default function ChatInput({ onSend, disabled }: Props) {
     });
   };
 
+  const clearBulk = () => {
+    setBulkPaths([]);
+    setBulkDir(null);
+  };
+
+  const clearSingle = () => {
+    setFile(null);
+    setFileKind(null);
+    setFilePath(null);
+  };
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>, kind: "document" | "image") => {
     const f = e.target.files?.[0] ?? null;
     // Reset input value so the same file can be selected again
     e.target.value = "";
     if (!f) return;
 
-    // Only one attachment at a time — replace previous
+    // Single file replaces bulk
+    clearBulk();
     setFile(f);
     setFileKind(kind);
     setFilePath(null);
@@ -127,6 +143,7 @@ export default function ChatInput({ onSend, disabled }: Props) {
       const picked = await pickDocumentViaDialog();
       if (!picked) return;
       const f = await fileFromPath(picked.path);
+      clearBulk();
       setFile(f);
       setFileKind("document");
       setFilePath(picked.path);
@@ -134,6 +151,25 @@ export default function ChatInput({ onSend, disabled }: Props) {
       setMenuOpen(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to pick document");
+    }
+  };
+
+  const handlePickFolderNative = async () => {
+    try {
+      const dir = await pickDirectoryViaDialog();
+      if (!dir) return;
+      const paths = await listSupportedFiles(dir);
+      if (paths.length === 0) {
+        setError(`No supported files (.txt, .pdf, .docx, images) found in ${dir}`);
+        return;
+      }
+      clearSingle();
+      setBulkPaths(paths);
+      setBulkDir(dir);
+      setError(null);
+      setMenuOpen(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to read directory");
     }
   };
 
@@ -145,11 +181,24 @@ export default function ChatInput({ onSend, disabled }: Props) {
       setError("Please type a message to send with the file");
       return;
     }
+    if (hasBulk && bulkDir) {
+      if (!onBulkSend) {
+        setError("Bulk not supported");
+        return;
+      }
+      onBulkSend(msg, bulkPaths, bulkDir);
+      setValue("");
+      clearSingle();
+      clearBulk();
+      setError(null);
+      setMenuOpen(false);
+      setMentionOpen(false);
+      return;
+    }
     onSend(msg, file, fileKind, filePath);
     setValue("");
-    setFile(null);
-    setFileKind(null);
-    setFilePath(null);
+    clearSingle();
+    clearBulk();
     setError(null);
     setMenuOpen(false);
     setMentionOpen(false);
@@ -200,8 +249,34 @@ export default function ChatInput({ onSend, disabled }: Props) {
           onChange={(e) => handleFileChange(e, "image")}
         />
 
+        {/* Bulk preview */}
+        {hasBulk && bulkDir && (
+          <div className="mb-2 flex items-center justify-between rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2">
+            <div className="flex items-center gap-2 overflow-hidden">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-zinc-800 text-zinc-300">
+                <FolderOpen className="h-4 w-4" />
+              </span>
+              <span className="truncate text-xs text-zinc-200">
+                {bulkPaths.length} files — {bulkDir.split(/[/\\]/).pop() ?? bulkDir}
+              </span>
+              <span className="shrink-0 text-[11px] text-zinc-500">bulk</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                clearBulk();
+                setError(null);
+              }}
+              className="ml-2 shrink-0 rounded-full p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
+              aria-label="Remove bulk"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+
         {/* Attachment preview — single file only */}
-        {file && (
+        {file && !hasBulk && (
           <div className="mb-2 flex items-center justify-between rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2">
             <div className="flex items-center gap-2 overflow-hidden">
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-zinc-800 text-zinc-300">
@@ -215,9 +290,7 @@ export default function ChatInput({ onSend, disabled }: Props) {
             <button
               type="button"
               onClick={() => {
-                setFile(null);
-                setFileKind(null);
-                setFilePath(null);
+                clearSingle();
                 setError(null);
               }}
               className="ml-2 shrink-0 rounded-full p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
@@ -246,11 +319,11 @@ export default function ChatInput({ onSend, disabled }: Props) {
               <Plus className="h-4 w-4" />
             </button>
 
-            {/* Submenu — documents / images */}
+            {/* Submenu — Documents+Images together, Folder separate */}
             {menuOpen && (
               <div
                 role="menu"
-                className="absolute bottom-full left-0 mb-2 w-48 rounded-xl border border-zinc-800 bg-zinc-900 p-1.5 shadow-xl"
+                className="absolute bottom-full left-0 mb-2 w-64 rounded-xl border border-zinc-800 bg-zinc-900 p-1.5 shadow-xl"
               >
                 <button
                   type="button"
@@ -259,7 +332,7 @@ export default function ChatInput({ onSend, disabled }: Props) {
                   className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-zinc-200 hover:bg-zinc-800"
                 >
                   <FileText className="h-4 w-4" />
-                  Documents
+                  Document
                 </button>
                 <button
                   type="button"
@@ -268,7 +341,19 @@ export default function ChatInput({ onSend, disabled }: Props) {
                   className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-zinc-200 hover:bg-zinc-800"
                 >
                   <ImageIcon className="h-4 w-4" />
-                  Images
+                  Image
+                </button>
+                <div className="my-1 border-t border-zinc-800" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={handlePickFolderNative}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-zinc-200 hover:bg-zinc-800"
+                >
+                  <FolderOpen className="h-4 w-4" />
+                  <span>
+                    Folder <span className="text-xs font-normal text-zinc-500">(multiple file analysis)</span>
+                  </span>
                 </button>
               </div>
             )}
@@ -314,7 +399,11 @@ export default function ChatInput({ onSend, disabled }: Props) {
         </div>
 
         <p className="mt-2 text-center text-[11px] text-zinc-500">
-          {file ? "One file at a time • Message will be sent with the attachment" : "Press Enter to send • Shift+Enter for new line • Type @ for tools"}
+          {hasBulk
+            ? `${bulkPaths.length} files selected • @tool_rename will run on each file`
+            : file
+              ? "One file • Message will be sent with the attachment"
+              : "Press Enter to send • Shift+Enter for new line • Type @ for tools"}
         </p>
       </div>
     </div>

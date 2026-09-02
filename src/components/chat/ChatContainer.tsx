@@ -1,7 +1,7 @@
 import { useState } from "react";
-import type { Message } from "../../types/chat";
+import type { BulkRenameItem, Message } from "../../types/chat";
 import { postChat } from "../../services/chat";
-import { getExistingFilesCsv, renameFile } from "../../services/fs";
+import { fileFromPath, getExistingFilesCsv, renameFile } from "../../services/fs";
 import ChatInput from "./ChatInput";
 import ChatMessages from "./ChatMessages";
 
@@ -20,6 +20,12 @@ function getDirFromPath(path: string): string {
   const idx = path.lastIndexOf(sep);
   if (idx >= 0) return path.slice(0, idx);
   return "";
+}
+
+const IMAGE_EXTS = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp"]);
+
+function isImageExt(ext: string): boolean {
+  return IMAGE_EXTS.has(ext.toLowerCase());
 }
 
 interface Props {
@@ -156,9 +162,132 @@ export default function ChatContainer({ onLoadingChange }: Props) {
     }
   };
 
+  // Bulk: same @tool_rename instruction applied sequentially to each file
+  const handleBulkSend = async (text: string, paths: string[], dir: string) => {
+    if (!text.includes("@tool_rename")) {
+      const systemMsg: Message = {
+        id: `s-${Date.now()}`,
+        role: "system",
+        content: "Bulk selection requires @tool_rename. Type @tool_rename with an instruction (e.g. @tool_rename usa formato fecha_nombre).",
+        timestamp: nowTime(),
+        status: "error",
+      };
+      setMessages((prev) => [...prev, systemMsg]);
+      return;
+    }
+
+    const userMsg: Message = {
+      id: `u-${Date.now()}`,
+      role: "user",
+      content: text,
+      timestamp: nowTime(),
+      status: "sent",
+      attachments: [{ name: `${paths.length} files — ${dir.split(/[/\\]/).pop() ?? dir}`, type: "document" }],
+    };
+    setMessages((prev) => [...prev, userMsg]);
+
+    const bulkId = `b-${Date.now()}`;
+    const initialItems: BulkRenameItem[] = paths.map((p) => {
+      const name = p.split(/[/\\]/).pop() ?? p;
+      return { oldPath: p, oldName: name, extension: getExtension(name), status: "failed" as const, error: "pending" };
+    });
+
+    const bulkMsg: Message = {
+      id: bulkId,
+      role: "assistant",
+      content: `Analyzing ${paths.length} files with @tool_rename...`,
+      timestamp: nowTime(),
+      status: "sent",
+      toolMeta: {
+        kind: "bulk_rename",
+        dir,
+        instruction: text,
+        items: initialItems,
+        phase: "proposing",
+        progress: { current: 0, total: paths.length },
+      },
+    };
+    setMessages((prev) => [...prev, bulkMsg]);
+    setLoading(true);
+
+    const results: BulkRenameItem[] = [];
+
+    for (let i = 0; i < paths.length; i++) {
+      const path = paths[i];
+      const name = path.split(/[/\\]/).pop() ?? path;
+      const ext = getExtension(name);
+      const fileDir = getDirFromPath(path) || dir;
+
+      // Update progress
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === bulkId && m.toolMeta?.kind === "bulk_rename"
+            ? { ...m, toolMeta: { ...m.toolMeta, progress: { current: i, total: paths.length } } }
+            : m
+        )
+      );
+
+      try {
+        const existingFiles = fileDir ? await getExistingFilesCsv(fileDir, ext) : undefined;
+        const file = await fileFromPath(path);
+        const opts = isImageExt(ext) ? { image: file } : { document: file };
+        const result = await postChat({
+          message: text,
+          existingFiles,
+          ...opts,
+        });
+
+        if ("new_name" in result) {
+          if (result.new_name === "unassigned") {
+            results.push({ oldPath: path, oldName: name, extension: ext, status: "unassigned" });
+          } else {
+            results.push({ oldPath: path, oldName: name, extension: ext, newName: result.new_name, status: "proposed" });
+          }
+        } else if ("response" in result) {
+          results.push({ oldPath: path, oldName: name, extension: ext, status: "failed", error: "Unexpected response (no new_name)" });
+        } else {
+          results.push({ oldPath: path, oldName: name, extension: ext, status: "failed", error: "Unexpected server response" });
+        }
+      } catch (e) {
+        const detail = e instanceof Error ? e.message : String(e);
+        results.push({ oldPath: path, oldName: name, extension: ext, status: "failed", error: detail });
+      }
+
+      // Incrementally update preview table
+      const snapshot = [...results];
+      // Fill remaining as pending placeholder for display
+      const displayItems: BulkRenameItem[] = paths.map((p, idx) => {
+        if (idx < snapshot.length) return snapshot[idx];
+        const n = p.split(/[/\\]/).pop() ?? p;
+        return { oldPath: p, oldName: n, extension: getExtension(n), status: "failed" as const, error: "pending" };
+      });
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === bulkId && m.toolMeta?.kind === "bulk_rename"
+            ? { ...m, toolMeta: { ...m.toolMeta, items: displayItems, progress: { current: i + 1, total: paths.length } } }
+            : m
+        )
+      );
+    }
+
+    // Finalize to preview phase — user must press Apply All
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.id === bulkId && m.toolMeta?.kind === "bulk_rename"
+          ? {
+              ...m,
+              content: `Proposed ${results.filter((r) => r.status === "proposed").length}/${paths.length} renames — review and Apply All`,
+              toolMeta: { ...m.toolMeta, items: results, phase: "preview" as const, progress: { current: paths.length, total: paths.length } },
+            }
+          : m
+      )
+    );
+    setLoading(false);
+  };
+
   const handleRenameConfirm = async (messageId: string) => {
     const target = messages.find((m) => m.id === messageId);
-    if (!target?.toolMeta || target.toolMeta.sentinel) return;
+    if (!target?.toolMeta || target.toolMeta.kind !== "rename" || target.toolMeta.sentinel) return;
     const { oldPath, newName } = target.toolMeta;
     if (!oldPath) {
       const errMsg: Message = {
@@ -211,6 +340,91 @@ export default function ChatContainer({ onLoadingChange }: Props) {
     void messageId;
   };
 
+  const handleBulkApply = async (messageId: string) => {
+    const target = messages.find((m) => m.id === messageId);
+    if (!target?.toolMeta || target.toolMeta.kind !== "bulk_rename") return;
+    if (target.toolMeta.phase === "applying" || target.toolMeta.phase === "done") return;
+
+    const toRename = target.toolMeta.items.filter((i) => i.status === "proposed" && i.newName);
+    if (toRename.length === 0) return;
+
+    setRenamingId(messageId);
+    // Mark as applying
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.id === messageId && m.toolMeta?.kind === "bulk_rename"
+          ? { ...m, toolMeta: { ...m.toolMeta, phase: "applying" as const, progress: { current: 0, total: toRename.length } } }
+          : m
+      )
+    );
+
+    let renamed = 0;
+    const updatedItems = [...target.toolMeta.items];
+
+    for (let i = 0; i < updatedItems.length; i++) {
+      const item = updatedItems[i];
+      if (item.status !== "proposed" || !item.newName) continue;
+      try {
+        await renameFile(item.oldPath, item.newName);
+        updatedItems[i] = { ...item, status: "renamed" as const };
+        renamed++;
+      } catch (e) {
+        const detail = e instanceof Error ? e.message : String(e);
+        updatedItems[i] = { ...item, status: "failed" as const, error: detail };
+      }
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === messageId && m.toolMeta?.kind === "bulk_rename"
+            ? {
+                ...m,
+                toolMeta: { ...m.toolMeta, items: [...updatedItems], progress: { current: i + 1, total: toRename.length } },
+              }
+            : m
+        )
+      );
+    }
+
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.id === messageId && m.toolMeta?.kind === "bulk_rename"
+          ? {
+              ...m,
+              content: `Bulk done — ${renamed}/${toRename.length} renamed`,
+              toolMeta: { ...m.toolMeta, items: [...updatedItems], phase: "done" as const },
+            }
+          : m
+      )
+    );
+    setRenamingId(null);
+
+    const summary: Message = {
+      id: `s-${Date.now()}`,
+      role: "assistant",
+      content: `Bulk rename completed — ${renamed}/${toRename.length} files renamed successfully.`,
+      timestamp: nowTime(),
+      status: "sent",
+    };
+    setMessages((prev) => [...prev, summary]);
+  };
+
+  const handleBulkCancel = (messageId: string) => {
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.id === messageId && m.toolMeta?.kind === "bulk_rename" && m.toolMeta.phase === "preview"
+          ? { ...m, content: "Bulk cancelled.", toolMeta: { ...m.toolMeta, phase: "done" as const } }
+          : m
+      )
+    );
+    const infoMsg: Message = {
+      id: `s-${Date.now()}`,
+      role: "system",
+      content: "Bulk cancelled.",
+      timestamp: nowTime(),
+      status: "sent",
+    };
+    setMessages((prev) => [...prev, infoMsg]);
+  };
+
   return (
     <div className="flex h-[100dvh] flex-1 flex-col bg-zinc-950">
       <ChatMessages
@@ -219,8 +433,10 @@ export default function ChatContainer({ onLoadingChange }: Props) {
         renamingId={renamingId}
         onRenameConfirm={handleRenameConfirm}
         onRenameCancel={handleRenameCancel}
+        onBulkApply={handleBulkApply}
+        onBulkCancel={handleBulkCancel}
       />
-      <ChatInput onSend={handleSend} disabled={isLoading || renamingId !== null} />
+      <ChatInput onSend={handleSend} onBulkSend={handleBulkSend} disabled={isLoading || renamingId !== null} />
     </div>
   );
 }
