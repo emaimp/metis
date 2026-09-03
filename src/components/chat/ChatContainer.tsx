@@ -1,7 +1,13 @@
 import { useState } from "react";
 import type { BulkRenameItem, Message } from "../../types/chat";
 import { postChat } from "../../services/chat";
-import { fileFromPath, getExistingFilesCsv, renameFile } from "../../services/fs";
+import {
+  categorizeFile,
+  fileFromPath,
+  getExistingCategoriesCsv,
+  getExistingFilesCsv,
+  renameFile,
+} from "../../services/fs";
 import ChatInput from "./ChatInput";
 import ChatMessages from "./ChatMessages";
 
@@ -51,13 +57,15 @@ export default function ChatContainer({ onLoadingChange }: Props) {
     filePath?: string | null
   ) => {
     const isRename = text.includes("@tool_rename");
+    const isCategorize = text.includes("@tool_categorize");
 
-    // Client validation: @tool_rename requires an attachment (document or image)
-    if (isRename && !file) {
+    // Client validation: tools require an attachment (document or image)
+    if ((isRename || isCategorize) && !file) {
+      const tool = isCategorize ? "@tool_categorize" : "@tool_rename";
       const systemMsg: Message = {
         id: `s-${Date.now()}`,
         role: "system",
-        content: "Mention @tool_rename requires a file attachment. Please attach a document (.txt, .pdf, .docx) or image (.png, .jpg, .jpeg, .gif, .webp, .bmp) via the + button.",
+        content: `Mention ${tool} requires a file attachment. Please attach a document (.txt, .pdf, .docx) or image (.png, .jpg, .jpeg, .gif, .webp, .bmp) via the + button.`,
         timestamp: nowTime(),
         status: "error",
       };
@@ -80,11 +88,13 @@ export default function ChatContainer({ onLoadingChange }: Props) {
 
     try {
       let existingFiles: string | undefined;
-      if (isRename && file) {
+      let existingCategories: string | undefined;
+      if (file) {
         const ext = getExtension(file.name);
         const dir = filePath ? getDirFromPath(filePath) : "";
         if (dir) {
-          existingFiles = await getExistingFilesCsv(dir, ext);
+          if (isRename) existingFiles = await getExistingFilesCsv(dir, ext);
+          if (isCategorize) existingCategories = await getExistingCategoriesCsv(dir);
         }
       }
 
@@ -93,6 +103,7 @@ export default function ChatContainer({ onLoadingChange }: Props) {
         document: fileKind === "document" ? file : null,
         image: fileKind === "image" ? file : null,
         existingFiles,
+        existingCategories,
       });
 
       if ("response" in result) {
@@ -110,8 +121,6 @@ export default function ChatContainer({ onLoadingChange }: Props) {
         const assistantMsg: Message = {
           id: `a-${Date.now()}`,
           role: "assistant",
-          // For sentinel, content is not shown separately — card handles it
-          // For valid rename, show a short intro; card shows the action
           content: isSentinel
             ? "Analysis completed — not enough information to propose a name."
             : `Proposed new name: ${result.new_name}${extension ? `.${extension}` : ""}`,
@@ -128,12 +137,22 @@ export default function ChatContainer({ onLoadingChange }: Props) {
         };
         setMessages((prev) => [...prev, assistantMsg]);
       } else if ("category" in result) {
+        const isSentinel = result.category === "uncategorized";
         const assistantMsg: Message = {
           id: `a-${Date.now()}`,
           role: "assistant",
-          content: `Tool @tool_categorize → category: ${result.category} (not yet applied)`,
+          content: isSentinel
+            ? "Analysis completed — file will be moved to uncategorized/"
+            : `Proposed category: ${result.category}/`,
           timestamp: nowTime(),
           status: "sent",
+          toolMeta: {
+            kind: "categorize",
+            oldPath: filePath ?? undefined,
+            oldName: file?.name,
+            category: result.category,
+            sentinel: isSentinel,
+          },
         };
         setMessages((prev) => [...prev, assistantMsg]);
       } else {
@@ -147,7 +166,6 @@ export default function ChatContainer({ onLoadingChange }: Props) {
         setMessages((prev) => [...prev, assistantMsg]);
       }
     } catch (e) {
-      // Show inline system bubble in red (per requirements)
       const detail = e instanceof Error ? e.message : "Unknown error";
       const systemMsg: Message = {
         id: `s-${Date.now()}`,
@@ -162,13 +180,15 @@ export default function ChatContainer({ onLoadingChange }: Props) {
     }
   };
 
-  // Bulk: same @tool_rename instruction applied sequentially to each file
+  // Bulk: same instruction applied sequentially to each file
   const handleBulkSend = async (text: string, paths: string[], dir: string) => {
-    if (!text.includes("@tool_rename")) {
+    const isRename = text.includes("@tool_rename");
+    const isCategorize = text.includes("@tool_categorize");
+    if (!isRename && !isCategorize) {
       const systemMsg: Message = {
         id: `s-${Date.now()}`,
         role: "system",
-        content: "Bulk selection requires @tool_rename. Type @tool_rename with an instruction (e.g. @tool_rename usa formato fecha_nombre).",
+        content: "Bulk selection requires @tool_rename or @tool_categorize. Type a tool mention with an instruction (e.g. @tool_rename usa formato fecha_nombre).",
         timestamp: nowTime(),
         status: "error",
       };
@@ -187,6 +207,9 @@ export default function ChatContainer({ onLoadingChange }: Props) {
     setMessages((prev) => [...prev, userMsg]);
 
     const bulkId = `b-${Date.now()}`;
+    const isBulkCategorize = isCategorize;
+    const bulkKind = isBulkCategorize ? ("bulk_categorize" as const) : ("bulk_rename" as const);
+
     const initialItems: BulkRenameItem[] = paths.map((p) => {
       const name = p.split(/[/\\]/).pop() ?? p;
       return { oldPath: p, oldName: name, extension: getExtension(name), status: "failed" as const, error: "pending" };
@@ -195,17 +218,17 @@ export default function ChatContainer({ onLoadingChange }: Props) {
     const bulkMsg: Message = {
       id: bulkId,
       role: "assistant",
-      content: `Analyzing ${paths.length} files with @tool_rename...`,
+      content: `Analyzing ${paths.length} files with ${isBulkCategorize ? "@tool_categorize" : "@tool_rename"}...`,
       timestamp: nowTime(),
       status: "sent",
       toolMeta: {
-        kind: "bulk_rename",
+        kind: bulkKind,
         dir,
         instruction: text,
         items: initialItems,
         phase: "proposing",
         progress: { current: 0, total: paths.length },
-      },
+      } as Message["toolMeta"],
     };
     setMessages((prev) => [...prev, bulkMsg]);
     setLoading(true);
@@ -218,44 +241,61 @@ export default function ChatContainer({ onLoadingChange }: Props) {
       const ext = getExtension(name);
       const fileDir = getDirFromPath(path) || dir;
 
-      // Update progress
       setMessages((prev) =>
         prev.map((m) =>
-          m.id === bulkId && m.toolMeta?.kind === "bulk_rename"
-            ? { ...m, toolMeta: { ...m.toolMeta, progress: { current: i, total: paths.length } } }
+          m.id === bulkId && m.toolMeta?.kind === bulkKind
+            ? { ...m, toolMeta: { ...m.toolMeta, progress: { current: i, total: paths.length } } as Message["toolMeta"] }
             : m
         )
       );
 
       try {
-        const existingFiles = fileDir ? await getExistingFilesCsv(fileDir, ext) : undefined;
         const file = await fileFromPath(path);
         const opts = isImageExt(ext) ? { image: file } : { document: file };
+        let existingFiles: string | undefined;
+        let existingCategories: string | undefined;
+        if (isBulkCategorize) {
+          existingCategories = fileDir ? await getExistingCategoriesCsv(fileDir) : undefined;
+        } else {
+          existingFiles = fileDir ? await getExistingFilesCsv(fileDir, ext) : undefined;
+        }
         const result = await postChat({
           message: text,
           existingFiles,
+          existingCategories,
           ...opts,
         });
 
-        if ("new_name" in result) {
-          if (result.new_name === "unassigned") {
-            results.push({ oldPath: path, oldName: name, extension: ext, status: "unassigned" });
+        if (isBulkCategorize) {
+          if ("category" in result) {
+            const isSentinel = result.category === "uncategorized";
+            results.push({
+              oldPath: path,
+              oldName: name,
+              extension: ext,
+              category: result.category,
+              status: isSentinel ? "unassigned" : "proposed",
+            });
           } else {
-            results.push({ oldPath: path, oldName: name, extension: ext, newName: result.new_name, status: "proposed" });
+            results.push({ oldPath: path, oldName: name, extension: ext, status: "failed", error: "Unexpected response (no category)" });
           }
-        } else if ("response" in result) {
-          results.push({ oldPath: path, oldName: name, extension: ext, status: "failed", error: "Unexpected response (no new_name)" });
         } else {
-          results.push({ oldPath: path, oldName: name, extension: ext, status: "failed", error: "Unexpected server response" });
+          if ("new_name" in result) {
+            if (result.new_name === "unassigned") {
+              results.push({ oldPath: path, oldName: name, extension: ext, status: "unassigned" });
+            } else {
+              results.push({ oldPath: path, oldName: name, extension: ext, newName: result.new_name, status: "proposed" });
+            }
+          } else {
+            results.push({ oldPath: path, oldName: name, extension: ext, status: "failed", error: "Unexpected response (no new_name)" });
+          }
         }
       } catch (e) {
         const detail = e instanceof Error ? e.message : String(e);
         results.push({ oldPath: path, oldName: name, extension: ext, status: "failed", error: detail });
       }
 
-      // Incrementally update preview table
       const snapshot = [...results];
-      // Fill remaining as pending placeholder for display
       const displayItems: BulkRenameItem[] = paths.map((p, idx) => {
         if (idx < snapshot.length) return snapshot[idx];
         const n = p.split(/[/\\]/).pop() ?? p;
@@ -263,21 +303,24 @@ export default function ChatContainer({ onLoadingChange }: Props) {
       });
       setMessages((prev) =>
         prev.map((m) =>
-          m.id === bulkId && m.toolMeta?.kind === "bulk_rename"
-            ? { ...m, toolMeta: { ...m.toolMeta, items: displayItems, progress: { current: i + 1, total: paths.length } } }
+          m.id === bulkId && m.toolMeta?.kind === bulkKind
+            ? { ...m, toolMeta: { ...m.toolMeta, items: displayItems, progress: { current: i + 1, total: paths.length } } as Message["toolMeta"] }
             : m
         )
       );
     }
 
-    // Finalize to preview phase — user must press Apply All
+    const proposedCount = results.filter((r) => r.status === "proposed").length;
+    const content = isBulkCategorize
+      ? `Proposed ${proposedCount + results.filter((r) => r.status === "unassigned").length}/${paths.length} categories — review and Apply All`
+      : `Proposed ${proposedCount}/${paths.length} renames — review and Apply All`;
     setMessages((prev) =>
       prev.map((m) =>
-        m.id === bulkId && m.toolMeta?.kind === "bulk_rename"
+        m.id === bulkId && m.toolMeta?.kind === bulkKind
           ? {
               ...m,
-              content: `Proposed ${results.filter((r) => r.status === "proposed").length}/${paths.length} renames — review and Apply All`,
-              toolMeta: { ...m.toolMeta, items: results, phase: "preview" as const, progress: { current: paths.length, total: paths.length } },
+              content,
+              toolMeta: { ...m.toolMeta, items: results, phase: "preview" as const, progress: { current: paths.length, total: paths.length } } as Message["toolMeta"],
             }
           : m
       )
@@ -336,7 +379,59 @@ export default function ChatContainer({ onLoadingChange }: Props) {
       status: "sent",
     };
     setMessages((prev) => [...prev, infoMsg]);
-    // Optionally mark the tool card as dismissed — keep as is for history
+    void messageId;
+  };
+
+  const handleCategorizeConfirm = async (messageId: string) => {
+    const target = messages.find((m) => m.id === messageId);
+    if (!target?.toolMeta || target.toolMeta.kind !== "categorize") return;
+    const { oldPath, category } = target.toolMeta;
+    if (!oldPath || !category) {
+      const errMsg: Message = {
+        id: `s-${Date.now()}`,
+        role: "system",
+        content: "Cannot categorize: missing path or category.",
+        timestamp: nowTime(),
+        status: "error",
+      };
+      setMessages((prev) => [...prev, errMsg]);
+      return;
+    }
+    setRenamingId(messageId);
+    try {
+      const newPath = await categorizeFile(oldPath, category);
+      const successMsg: Message = {
+        id: `s-${Date.now()}`,
+        role: "assistant",
+        content: `File moved successfully → ${category}/${newPath.split(/[/\\]/).pop()}`,
+        timestamp: nowTime(),
+        status: "sent",
+      };
+      setMessages((prev) => [...prev, successMsg]);
+    } catch (e) {
+      const detail = e instanceof Error ? e.message : String(e);
+      const errMsg: Message = {
+        id: `s-${Date.now()}`,
+        role: "system",
+        content: `Failed to categorize: ${detail}`,
+        timestamp: nowTime(),
+        status: "error",
+      };
+      setMessages((prev) => [...prev, errMsg]);
+    } finally {
+      setRenamingId(null);
+    }
+  };
+
+  const handleCategorizeCancel = (messageId: string) => {
+    const infoMsg: Message = {
+      id: `s-${Date.now()}`,
+      role: "system",
+      content: "Categorize cancelled.",
+      timestamp: nowTime(),
+      status: "sent",
+    };
+    setMessages((prev) => [...prev, infoMsg]);
     void messageId;
   };
 
@@ -349,7 +444,6 @@ export default function ChatContainer({ onLoadingChange }: Props) {
     if (toRename.length === 0) return;
 
     setRenamingId(messageId);
-    // Mark as applying
     setMessages((prev) =>
       prev.map((m) =>
         m.id === messageId && m.toolMeta?.kind === "bulk_rename"
@@ -407,10 +501,80 @@ export default function ChatContainer({ onLoadingChange }: Props) {
     setMessages((prev) => [...prev, summary]);
   };
 
+  const handleBulkCategorizeApply = async (messageId: string) => {
+    const target = messages.find((m) => m.id === messageId);
+    if (!target?.toolMeta || target.toolMeta.kind !== "bulk_categorize") return;
+    if (target.toolMeta.phase === "applying" || target.toolMeta.phase === "done") return;
+
+    const toMove = target.toolMeta.items.filter((i) => (i.status === "proposed" || i.status === "unassigned") && i.category);
+    if (toMove.length === 0) return;
+
+    setRenamingId(messageId);
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.id === messageId && m.toolMeta?.kind === "bulk_categorize"
+          ? { ...m, toolMeta: { ...m.toolMeta, phase: "applying" as const, progress: { current: 0, total: toMove.length } } }
+          : m
+      )
+    );
+
+    let moved = 0;
+    const updatedItems = [...target.toolMeta.items];
+    let movedIndex = 0;
+
+    for (let i = 0; i < updatedItems.length; i++) {
+      const item = updatedItems[i];
+      if (!(item.status === "proposed" || item.status === "unassigned") || !item.category) continue;
+      try {
+        await categorizeFile(item.oldPath, item.category);
+        updatedItems[i] = { ...item, status: "moved" as const };
+        moved++;
+      } catch (e) {
+        const detail = e instanceof Error ? e.message : String(e);
+        updatedItems[i] = { ...item, status: "failed" as const, error: detail };
+      }
+      movedIndex++;
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === messageId && m.toolMeta?.kind === "bulk_categorize"
+            ? {
+                ...m,
+                toolMeta: { ...m.toolMeta, items: [...updatedItems], progress: { current: movedIndex, total: toMove.length } },
+              }
+            : m
+        )
+      );
+    }
+
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.id === messageId && m.toolMeta?.kind === "bulk_categorize"
+          ? {
+              ...m,
+              content: `Bulk done — ${moved}/${toMove.length} moved`,
+              toolMeta: { ...m.toolMeta, items: [...updatedItems], phase: "done" as const },
+            }
+          : m
+      )
+    );
+    setRenamingId(null);
+
+    const summary: Message = {
+      id: `s-${Date.now()}`,
+      role: "assistant",
+      content: `Bulk categorize completed — ${moved}/${toMove.length} files moved successfully.`,
+      timestamp: nowTime(),
+      status: "sent",
+    };
+    setMessages((prev) => [...prev, summary]);
+  };
+
   const handleBulkCancel = (messageId: string) => {
     setMessages((prev) =>
       prev.map((m) =>
-        m.id === messageId && m.toolMeta?.kind === "bulk_rename" && m.toolMeta.phase === "preview"
+        m.id === messageId &&
+        (m.toolMeta?.kind === "bulk_rename" || m.toolMeta?.kind === "bulk_categorize") &&
+        m.toolMeta.phase === "preview"
           ? { ...m, content: "Bulk cancelled.", toolMeta: { ...m.toolMeta, phase: "done" as const } }
           : m
       )
@@ -433,7 +597,10 @@ export default function ChatContainer({ onLoadingChange }: Props) {
         renamingId={renamingId}
         onRenameConfirm={handleRenameConfirm}
         onRenameCancel={handleRenameCancel}
+        onCategorizeConfirm={handleCategorizeConfirm}
+        onCategorizeCancel={handleCategorizeCancel}
         onBulkApply={handleBulkApply}
+        onBulkCategorizeApply={handleBulkCategorizeApply}
         onBulkCancel={handleBulkCancel}
       />
       <ChatInput onSend={handleSend} onBulkSend={handleBulkSend} disabled={isLoading || renamingId !== null} />

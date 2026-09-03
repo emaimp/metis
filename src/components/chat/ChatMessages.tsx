@@ -3,7 +3,9 @@ import type { Message } from "../../types/chat";
 import ChatMessage from "./ChatMessage";
 import WelcomePlaceholder from "./WelcomePlaceholder";
 import ToolRenameCard from "./ToolRenameCard";
+import ToolCategorizeCard from "./ToolCategorizeCard";
 import BulkRenamePreview from "./BulkRenamePreview";
+import BulkCategorizePreview from "./BulkCategorizePreview";
 
 interface Props {
   messages: Message[];
@@ -11,7 +13,10 @@ interface Props {
   renamingId?: string | null;
   onRenameConfirm?: (id: string) => void;
   onRenameCancel?: (id: string) => void;
+  onCategorizeConfirm?: (id: string) => void;
+  onCategorizeCancel?: (id: string) => void;
   onBulkApply?: (id: string) => void;
+  onBulkCategorizeApply?: (id: string) => void;
   onBulkCancel?: (id: string) => void;
 }
 
@@ -41,7 +46,10 @@ export default function ChatMessages({
   renamingId,
   onRenameConfirm,
   onRenameCancel,
+  onCategorizeConfirm,
+  onCategorizeCancel,
   onBulkApply,
+  onBulkCategorizeApply,
   onBulkCancel,
 }: Props) {
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -76,6 +84,19 @@ export default function ChatMessages({
                 />
               </div>
             )}
+            {/* Single categorize card */}
+            {m.toolMeta?.kind === "categorize" && (
+              <div className="ml-11 max-w-[75%]">
+                <ToolCategorizeCard
+                  oldName={m.toolMeta.oldName}
+                  category={m.toolMeta.category ?? ""}
+                  sentinel={m.toolMeta.sentinel}
+                  loading={renamingId === m.id}
+                  onConfirm={() => onCategorizeConfirm?.(m.id)}
+                  onCancel={() => onCategorizeCancel?.(m.id)}
+                />
+              </div>
+            )}
             {/* Bulk rename preview */}
             {m.toolMeta?.kind === "bulk_rename" && (
               <div className="ml-11 max-w-[90%]">
@@ -86,6 +107,20 @@ export default function ChatMessages({
                   progress={m.toolMeta.progress}
                   applying={renamingId === m.id}
                   onApplyAll={() => onBulkApply?.(m.id)}
+                  onCancel={() => onBulkCancel?.(m.id)}
+                />
+              </div>
+            )}
+            {/* Bulk categorize preview */}
+            {m.toolMeta?.kind === "bulk_categorize" && (
+              <div className="ml-11 max-w-[90%]">
+                <BulkCategorizePreview
+                  items={m.toolMeta.items}
+                  dir={m.toolMeta.dir}
+                  phase={m.toolMeta.phase}
+                  progress={m.toolMeta.progress}
+                  applying={renamingId === m.id}
+                  onApplyAll={() => onBulkCategorizeApply?.(m.id)}
                   onCancel={() => onBulkCancel?.(m.id)}
                 />
               </div>

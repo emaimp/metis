@@ -2,13 +2,14 @@
 
 export type Role = "user" | "assistant" | "system";
 
-export type BulkItemStatus = "proposed" | "unassigned" | "failed" | "renamed";
+export type BulkItemStatus = "proposed" | "unassigned" | "failed" | "renamed" | "moved";
 
 export interface BulkRenameItem {
   oldPath: string;
   oldName: string;
   extension: string;
   newName?: string;
+  category?: string;
   status: BulkItemStatus;
   error?: string;
 }
@@ -20,7 +21,7 @@ export interface Message {
   timestamp?: string;
   status?: "sending" | "sent" | "error";
   attachments?: { name: string; type: "document" | "image" }[];
-  // For tool results, extra metadata for rendering rename cards
+  // For tool results, extra metadata for rendering cards
   toolMeta?:
     | {
         kind: "rename";
@@ -37,11 +38,26 @@ export interface Message {
         items: BulkRenameItem[];
         phase: "proposing" | "preview" | "applying" | "done";
         progress?: { current: number; total: number };
+      }
+    | {
+        kind: "categorize";
+        oldPath?: string;
+        oldName?: string;
+        category?: string;
+        sentinel?: boolean;
+      }
+    | {
+        kind: "bulk_categorize";
+        dir: string;
+        instruction: string;
+        items: BulkRenameItem[];
+        phase: "proposing" | "preview" | "applying" | "done";
+        progress?: { current: number; total: number };
       };
 }
 
 // Tool definitions — extensible for future tools
-export type ToolId = "@tool_rename";
+export type ToolId = "@tool_rename" | "@tool_categorize";
 
 export interface ToolDef {
   id: ToolId;
@@ -55,6 +71,12 @@ export const TOOL_DEFS: ToolDef[] = [
     id: "@tool_rename",
     label: "@tool_rename",
     description: "Propose a descriptive filename (max 3 words)",
+    requiresDocument: true,
+  },
+  {
+    id: "@tool_categorize",
+    label: "@tool_categorize",
+    description: "Move to a category folder (one word)",
     requiresDocument: true,
   },
 ];

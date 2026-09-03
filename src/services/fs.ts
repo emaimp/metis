@@ -105,3 +105,19 @@ export async function renameFile(oldPath: string, newName: string): Promise<stri
   const newPath = await invoke<string>("rename_file", { oldPath, newName });
   return newPath;
 }
+
+// Get existing categories CSV for the LLM (automatic per directory)
+export async function getExistingCategoriesCsv(dir: string): Promise<string> {
+  try {
+    const cats = await invoke<string[]>("get_existing_categories", { dir });
+    return cats.join(",");
+  } catch {
+    return "";
+  }
+}
+
+// Invoke the Rust move_to_category command
+export async function categorizeFile(oldPath: string, category: string): Promise<string> {
+  const newPath = await invoke<string>("move_to_category", { oldPath, category });
+  return newPath;
+}

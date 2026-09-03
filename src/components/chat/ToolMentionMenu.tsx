@@ -1,4 +1,4 @@
-import { FileText } from "lucide-react";
+import { FileText, FolderOpen } from "lucide-react";
 import { TOOL_DEFS } from "../../types/chat";
 
 interface Props {
@@ -30,7 +30,7 @@ export default function ToolMentionMenu({ query, onSelect }: Props) {
           className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left hover:bg-zinc-800"
         >
           <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-zinc-800 text-zinc-300">
-            <FileText className="h-4 w-4" />
+            {tool.id === "@tool_categorize" ? <FolderOpen className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
           </span>
           <span className="flex flex-col">
             <span className="text-sm font-medium text-zinc-100">{tool.label}</span>

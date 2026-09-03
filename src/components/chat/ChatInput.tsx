@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FileText, FolderOpen, Image as ImageIcon, Plus, Send, X } from "lucide-react";
 import { fileFromPath, listSupportedFiles, pickDirectoryViaDialog, pickDocumentViaDialog, pickImageViaDialog } from "../../services/fs";
+import { TOOL_DEFS } from "../../types/chat";
 import ToolMentionMenu from "./ToolMentionMenu";
 
 interface Props {
@@ -75,8 +76,10 @@ export default function ChatInput({ onSend, onBulkSend, disabled }: Props) {
       setMentionOpen(false);
       return;
     }
-    // Show menu for prefix of @tool_rename
-    if ("tool_rename".startsWith(query.toLowerCase()) || query.length === 0) {
+    // Show menu if query is prefix of any tool (tool_rename, tool_categorize)
+    const matchesAnyTool =
+      query.length === 0 || TOOL_DEFS.some((t) => t.id.slice(1).toLowerCase().startsWith(query.toLowerCase()));
+    if (matchesAnyTool) {
       setMentionOpen(true);
       setMentionQuery(query);
       setMentionStart(atIndex);
@@ -224,7 +227,9 @@ export default function ChatInput({ onSend, onBulkSend, disabled }: Props) {
     if (mentionOpen) {
       if (e.key === "Enter" || e.key === "Tab") {
         e.preventDefault();
-        handleSelectMention("@tool_rename");
+        const q = mentionQuery.toLowerCase();
+        const matched = TOOL_DEFS.find((t) => t.id.slice(1).toLowerCase().startsWith(q)) ?? TOOL_DEFS[0];
+        handleSelectMention(matched.id);
         return;
       }
       if (e.key === "Escape") {
@@ -416,7 +421,7 @@ export default function ChatInput({ onSend, onBulkSend, disabled }: Props) {
 
         <p className="mt-2 text-center text-[11px] text-zinc-500">
           {hasBulk
-            ? `${bulkPaths.length} files selected • @tool_rename will run on each file`
+            ? `${bulkPaths.length} files selected • tool will run on each file`
             : file
               ? "One file • Message will be sent with the attachment"
               : "Press Enter to send • Shift+Enter for new line • Type @ for tools"}

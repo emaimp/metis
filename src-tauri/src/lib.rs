@@ -111,6 +111,81 @@ fn is_hidden_file_name(name: &str) -> bool {
     name.starts_with('.')
 }
 
+/// List existing categories (subdirectories) in a directory. Used for LLM existing_categories CSV.
+#[tauri::command]
+fn get_existing_categories(dir: String) -> Result<Vec<String>, String> {
+    let dir_path = Path::new(&dir);
+    if !dir_path.exists() || !dir_path.is_dir() {
+        return Err(format!("Directory does not exist: {}", dir));
+    }
+    let entries = std::fs::read_dir(dir_path).map_err(|e| format!("Failed to read dir: {}", e))?;
+    let mut cats = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
+                if !is_hidden_file_name(name) {
+                    cats.push(name.to_string());
+                }
+            }
+        }
+    }
+    cats.sort();
+    Ok(cats)
+}
+
+/// Move a file into a category subdirectory (created if needed) inside its parent directory.
+/// `category` is a single lowercase word (max 30 chars). Returns new path.
+#[tauri::command]
+fn move_to_category(old_path: String, category: String) -> Result<String, String> {
+    let old_path = Path::new(&old_path);
+    if !old_path.exists() {
+        return Err(format!("File does not exist: {}", old_path.display()));
+    }
+    if !old_path.is_file() {
+        return Err(format!("Path is not a file: {}", old_path.display()));
+    }
+    let parent = old_path
+        .parent()
+        .ok_or_else(|| "Cannot determine parent directory".to_string())?;
+    // Sanitize category: lowercase, single word, max 30, alnum _ -
+    let sanitized: String = category
+        .trim()
+        .to_lowercase()
+        .chars()
+        .filter(|c| c.is_alphanumeric() || *c == '_' || *c == '-')
+        .collect();
+    if sanitized.is_empty() {
+        return Err("Category is empty after sanitization".to_string());
+    }
+    let sanitized = if sanitized.len() > 30 {
+        sanitized[..30].to_string()
+    } else {
+        sanitized
+    };
+    // Single word: remove any remaining spaces (already filtered)
+    if sanitized.contains(' ') {
+        return Err("Category must be a single word".to_string());
+    }
+    let file_name = old_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| "Cannot determine file name".to_string())?;
+    let target_dir = parent.join(&sanitized);
+    if !target_dir.exists() {
+        std::fs::create_dir_all(&target_dir).map_err(|e| format!("Failed to create category dir: {}", e))?;
+    }
+    let new_path = target_dir.join(file_name);
+    if new_path.exists() {
+        return Err(format!(
+            "Destination already exists: {}",
+            new_path.display()
+        ));
+    }
+    std::fs::rename(old_path, &new_path).map_err(|e| format!("Failed to move: {}", e))?;
+    Ok(new_path.to_string_lossy().to_string())
+}
+
 /// List supported files (docs + images) in a directory (non-recursive, excludes hidden files). Used for bulk rename.
 #[tauri::command]
 fn list_supported_files(dir: String) -> Result<Vec<String>, String> {
@@ -155,6 +230,8 @@ pub fn run() {
             greet,
             rename_file,
             get_existing_files,
+            get_existing_categories,
+            move_to_category,
             list_supported_files
         ])
         .run(tauri::generate_context!())
