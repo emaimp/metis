@@ -20,7 +20,7 @@ export interface Message {
   content: string;
   timestamp?: string;
   status?: "sending" | "sent" | "error";
-  attachments?: { name: string; type: "document" | "image" }[];
+  attachments?: { name: string; type: "document" | "image"; previewUrl?: string; path?: string }[];
   // For tool results, extra metadata for rendering cards
   toolMeta?:
     | {

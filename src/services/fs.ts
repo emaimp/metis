@@ -83,9 +83,21 @@ export async function listSupportedFiles(dir: string): Promise<string[]> {
 export async function fileFromPath(path: string): Promise<File> {
   const bytes = await readFile(path);
   const name = path.split(/[/\\]/).pop() ?? "document";
-  // bytes is Uint8Array
-  const blob = new Blob([bytes as unknown as BlobPart]);
-  return new File([blob], name);
+  const ext = name.split(".").pop()?.toLowerCase() ?? "";
+  const mimeMap: Record<string, string> = {
+    png: "image/png",
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    gif: "image/gif",
+    webp: "image/webp",
+    bmp: "image/bmp",
+    pdf: "application/pdf",
+    txt: "text/plain",
+    docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  };
+  const mime = mimeMap[ext] ?? "";
+  const blob = new Blob([bytes as unknown as BlobPart], { type: mime });
+  return new File([blob], name, { type: mime });
 }
 
 // Get existing files CSV for the LLM (automatic per directory + extension)

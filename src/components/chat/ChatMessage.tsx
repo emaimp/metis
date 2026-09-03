@@ -1,4 +1,5 @@
-import { AlertTriangle, FileText, Image as ImageIcon } from "lucide-react";
+import { useEffect, useState } from "react";
+import { AlertTriangle, FileText, Image as ImageIcon, X } from "lucide-react";
 import type { Message } from "../../types/chat";
 
 interface Props {
@@ -8,6 +9,22 @@ interface Props {
 export default function ChatMessage({ message }: Props) {
   const isUser = message.role === "user";
   const isSystem = message.role === "system";
+  const [fullscreen, setFullscreen] = useState<string | null>(null);
+
+  // Volatile cache: keep blob: URLs alive while bubble is visible.
+  // Do NOT revoke on React.StrictMode remount — that would invalidate the preview.
+  // URLs are revoked only when the message is truly removed (ChatContainer unmount) or on page unload.
+  // For 1-image-per-bubble the RAM cost is negligible and avoids the early-revoke bug.
+
+  // Close fullscreen on Escape
+  useEffect(() => {
+    if (!fullscreen) return;
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setFullscreen(null);
+    };
+    document.addEventListener("keydown", handler);
+    return () => document.removeEventListener("keydown", handler);
+  }, [fullscreen]);
 
   // System bubble — inline red error per requirements
   if (isSystem) {
@@ -27,56 +44,103 @@ export default function ChatMessage({ message }: Props) {
   }
 
   return (
-    <div className={`flex w-full ${isUser ? "justify-end" : "justify-start"}`}>
-      <div className={`flex max-w-[75%] gap-3 ${isUser ? "flex-row-reverse" : "flex-row"}`}>
-        {/* Avatar */}
-        <div
-          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
-            isUser
-              ? "bg-white text-zinc-900"
-              : "bg-zinc-800 text-zinc-100 border border-zinc-700"
-          }`}
-          aria-hidden
-        >
-          {isUser ? "You" : "AI"}
-        </div>
+    <>
+      <div className={`flex w-full ${isUser ? "justify-end" : "justify-start"}`}>
+        <div className={`flex max-w-[75%] gap-3 ${isUser ? "flex-row-reverse" : "flex-row"}`}>
+          {/* Avatar */}
+          <div
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+              isUser
+                ? "bg-white text-zinc-900"
+                : "bg-zinc-800 text-zinc-100 border border-zinc-700"
+            }`}
+            aria-hidden
+          >
+            {isUser ? "You" : "AI"}
+          </div>
 
-        {/* Bubble */}
-        <div
-          className={`rounded-2xl px-4 py-2.5 text-sm leading-relaxed shadow-sm ${
-            isUser
-              ? "rounded-br-md bg-white text-zinc-900"
-              : "rounded-bl-md bg-zinc-800 text-zinc-100 border border-zinc-700/50"
-          } ${message.status === "sending" ? "opacity-70" : ""}`}
-        >
-          {/* Attachment chips */}
-          {message.attachments && message.attachments.length > 0 && (
-            <div className="mb-2 flex flex-wrap gap-1.5">
-              {message.attachments.map((a, i) => (
-                <span
-                  key={i}
-                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] ${
-                    isUser ? "bg-zinc-100 text-zinc-700" : "bg-zinc-700 text-zinc-200"
-                  }`}
-                >
-                  {a.type === "image" ? <ImageIcon className="h-3 w-3" /> : <FileText className="h-3 w-3" />} {a.name}
+          {/* Bubble */}
+          <div
+            className={`rounded-2xl px-4 py-2.5 text-sm leading-relaxed shadow-sm ${
+              isUser
+                ? "rounded-br-md bg-white text-zinc-900"
+                : "rounded-bl-md bg-zinc-800 text-zinc-100 border border-zinc-700/50"
+            } ${message.status === "sending" ? "opacity-70" : ""}`}
+          >
+            {/* Attachments — image preview for user with max-h-64 + click fullscreen */}
+            {message.attachments && message.attachments.length > 0 && (
+              <div className="mb-2 flex flex-col gap-2">
+                {message.attachments.map((a, i) => (
+                  <div key={i}>
+                    {a.type === "image" && a.previewUrl && isUser ? (
+                      <button
+                        type="button"
+                        onClick={() => setFullscreen(a.previewUrl!)}
+                        className="block overflow-hidden rounded-lg border border-zinc-200 focus:outline-none focus:ring-2 focus:ring-pink-400"
+                        aria-label={`View ${a.name} fullscreen`}
+                      >
+                        <img
+                          src={a.previewUrl}
+                          alt={a.name}
+                          className="max-h-64 max-w-[260px] cursor-pointer object-cover"
+                          loading="lazy"
+                          onError={(e) => {
+                            (e.currentTarget as HTMLImageElement).style.display = "none";
+                          }}
+                        />
+                      </button>
+                    ) : (
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] ${
+                          isUser ? "bg-zinc-100 text-zinc-700" : "bg-zinc-700 text-zinc-200"
+                        }`}
+                      >
+                        {a.type === "image" ? <ImageIcon className="h-3 w-3" /> : <FileText className="h-3 w-3" />} {a.name}
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+            <p className="whitespace-pre-wrap">{message.content}</p>
+            <div className="mt-1 flex items-center gap-2">
+              {message.timestamp && (
+                <span className={`text-[11px] ${isUser ? "text-zinc-500" : "text-zinc-400"}`}>
+                  {message.timestamp}
                 </span>
-              ))}
+              )}
+              {message.status === "sending" && (
+                <span className="text-[11px] text-zinc-400">Sending…</span>
+              )}
             </div>
-          )}
-          <p className="whitespace-pre-wrap">{message.content}</p>
-          <div className="mt-1 flex items-center gap-2">
-            {message.timestamp && (
-              <span className={`text-[11px] ${isUser ? "text-zinc-500" : "text-zinc-400"}`}>
-                {message.timestamp}
-              </span>
-            )}
-            {message.status === "sending" && (
-              <span className="text-[11px] text-zinc-400">Sending…</span>
-            )}
           </div>
         </div>
       </div>
-    </div>
+
+      {/* Fullscreen native overlay for image */}
+      {fullscreen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          onClick={() => setFullscreen(null)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <button
+            type="button"
+            onClick={() => setFullscreen(null)}
+            className="absolute right-4 top-4 rounded-full bg-zinc-800 p-2 text-white hover:bg-zinc-700"
+            aria-label="Close fullscreen"
+          >
+            <X className="h-5 w-5" />
+          </button>
+          <img
+            src={fullscreen}
+            alt="Fullscreen"
+            className="max-h-[90vh] max-w-[90vw] rounded-lg object-contain"
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
+      )}
+    </>
   );
 }

@@ -73,14 +73,15 @@ export default function ChatContainer({ onLoadingChange }: Props) {
       return;
     }
 
-    // Create user message with optional attachment chip
+    // Create user message — image preview for user bubble (N files stays as chip in bulk)
+    const previewUrl = fileKind === "image" && file ? URL.createObjectURL(file) : undefined;
     const userMsg: Message = {
       id: `u-${Date.now()}`,
       role: "user",
       content: text,
       timestamp: nowTime(),
       status: "sent",
-      attachments: file && fileKind ? [{ name: file.name, type: fileKind }] : undefined,
+      attachments: file && fileKind ? [{ name: file.name, type: fileKind, previewUrl, path: filePath ?? undefined }] : undefined,
     };
 
     setMessages((prev) => [...prev, userMsg]);
