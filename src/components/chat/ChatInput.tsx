@@ -324,7 +324,20 @@ export default function ChatInput({ onSend, onBulkSend, disabled }: Props) {
 
         {error && <p className="mb-2 text-xs text-red-400">{error}</p>}
 
-        <div className="flex items-end gap-2 rounded-2xl border border-zinc-800 bg-zinc-900 px-3 py-2 shadow-sm focus-within:border-zinc-700">
+        {/* Input + tools extension */}
+        <div className="relative">
+          {/* Tools submenu — extends as input extension, not a floating card */}
+          {mentionOpen && (
+            <div ref={mentionRef} className="absolute bottom-full left-0 right-0 -mb-px">
+              <ToolMentionMenu query={mentionQuery} onSelect={handleSelectMention} onClose={() => setMentionOpen(false)} />
+            </div>
+          )}
+
+          <div
+            className={`flex items-end gap-2 border bg-zinc-900 px-3 py-2 shadow-sm focus-within:border-zinc-600 ${
+              mentionOpen ? "rounded-b-2xl rounded-t-none border-zinc-700 border-t-0" : "rounded-2xl border-zinc-800"
+            }`}
+          >
           {/* Single upload button with submenu */}
           <div className="relative flex shrink-0" ref={menuRef}>
             <button
@@ -381,7 +394,7 @@ export default function ChatInput({ onSend, onBulkSend, disabled }: Props) {
           </div>
 
           {/* Textarea with mention detection */}
-          <div className="relative flex-1">
+          <div className="flex-1">
             <textarea
               ref={textareaRef}
               rows={1}
@@ -395,16 +408,6 @@ export default function ChatInput({ onSend, onBulkSend, disabled }: Props) {
               className="max-h-32 w-full resize-none bg-transparent py-2 text-sm text-white placeholder:text-zinc-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
               aria-label="Chat input"
             />
-            {/* Tool mention submenu — appears upward */}
-            {mentionOpen && (
-              <div ref={mentionRef} className="absolute bottom-full left-0 mb-2">
-                <ToolMentionMenu
-                  query={mentionQuery}
-                  onSelect={handleSelectMention}
-                  onClose={() => setMentionOpen(false)}
-                />
-              </div>
-            )}
           </div>
 
           <button
@@ -417,6 +420,7 @@ export default function ChatInput({ onSend, onBulkSend, disabled }: Props) {
           >
             <Send className="h-4 w-4" />
           </button>
+          </div>
         </div>
 
         <p className="mt-2 text-center text-[11px] text-zinc-500">
