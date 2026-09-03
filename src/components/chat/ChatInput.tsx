@@ -35,6 +35,7 @@ export default function ChatInput({ onSend, onBulkSend, disabled }: Props) {
   const imageInputRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const highlightRef = useRef<HTMLDivElement>(null);
   const mentionRef = useRef<HTMLDivElement>(null);
 
   const hasBulk = bulkPaths.length > 0;
@@ -251,6 +252,27 @@ export default function ChatInput({ onSend, onBulkSend, disabled }: Props) {
     detectMention(el.value, el.selectionStart);
   };
 
+  const handleScroll = () => {
+    if (highlightRef.current && textareaRef.current) {
+      highlightRef.current.scrollTop = textareaRef.current.scrollTop;
+    }
+  };
+
+  const renderHighlight = (text: string) => {
+    if (!text) return null;
+    // Highlight any @word with pink, keep rest white; whitespace preserved via pre-wrap
+    const parts = text.split(/(@[A-Za-z0-9_]*)/g);
+    return parts.map((part, i) =>
+      part.startsWith("@") && part.length > 0 ? (
+        <span key={i} className="text-pink-400">
+          {part}
+        </span>
+      ) : (
+        <span key={i}>{part}</span>
+      )
+    );
+  };
+
   return (
     <div className="shrink-0 border-t border-zinc-800 bg-zinc-950 p-3 sm:p-4">
       <div className="mx-auto max-w-3xl">
@@ -334,7 +356,7 @@ export default function ChatInput({ onSend, onBulkSend, disabled }: Props) {
           )}
 
           <div
-            className={`flex items-end gap-2 border bg-zinc-900 px-3 py-2 shadow-sm focus-within:border-zinc-600 ${
+            className={`flex items-center gap-2 border bg-zinc-900 px-3 py-2 shadow-sm focus-within:border-zinc-600 ${
               mentionOpen ? "rounded-b-2xl rounded-t-none border-zinc-700 border-t-0" : "rounded-2xl border-zinc-800"
             }`}
           >
@@ -393,8 +415,22 @@ export default function ChatInput({ onSend, onBulkSend, disabled }: Props) {
             )}
           </div>
 
-          {/* Textarea with mention detection */}
-          <div className="flex-1">
+          {/* Textarea with mention detection + pink @ highlight */}
+          <div className="relative flex-1">
+            {/* Highlight backdrop — shows same text with pink @ */}
+            <div
+              ref={highlightRef}
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 max-h-32 overflow-hidden whitespace-pre-wrap break-words bg-transparent px-0 py-2 text-sm leading-5 text-white"
+            >
+              {value ? (
+                <>
+                  {renderHighlight(value)}
+                  {/* Ensure trailing newline keeps height */}
+                  <br />
+                </>
+              ) : null}
+            </div>
             <textarea
               ref={textareaRef}
               rows={1}
@@ -403,10 +439,12 @@ export default function ChatInput({ onSend, onBulkSend, disabled }: Props) {
               onKeyDown={handleKeyDown}
               onSelect={handleSelect}
               onClick={handleSelect}
+              onScroll={handleScroll}
               placeholder={disabled ? "Sending..." : "Type a message... (Enter to send, @ for tools)"}
               disabled={disabled}
-              className="max-h-32 w-full resize-none bg-transparent py-2 text-sm text-white placeholder:text-zinc-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+              className="max-h-32 w-full resize-none bg-transparent py-2 text-sm leading-5 text-transparent caret-white placeholder:text-zinc-500 selection:bg-zinc-700 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
               aria-label="Chat input"
+              spellCheck={false}
             />
           </div>
 
