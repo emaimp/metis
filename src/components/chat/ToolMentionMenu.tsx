@@ -20,7 +20,7 @@ export default function ToolMentionMenu({ query, onSelect }: Props) {
   return (
     <div
       role="listbox"
-      className="w-full rounded-t-2xl border border-zinc-700 bg-zinc-900 p-1.5"
+      className="w-full rounded-none border border-zinc-700 bg-zinc-900 p-1.5"
     >
       <p className="px-2 pb-1 text-[10px] font-medium uppercase tracking-wider text-zinc-500">
         Tools

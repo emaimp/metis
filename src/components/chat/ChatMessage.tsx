@@ -62,24 +62,22 @@ export default function ChatMessage({ message }: Props) {
     <>
       <div className={`flex w-full ${isUser ? "justify-end" : "justify-start"}`}>
         <div className={`flex max-w-[75%] gap-3 ${isUser ? "flex-row-reverse" : "flex-row"}`}>
-          {/* Avatar */}
-          <div
-            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
-              isUser
-                ? "bg-white text-zinc-900"
-                : "bg-zinc-800 text-zinc-100 border border-zinc-700"
-            }`}
-            aria-hidden
-          >
-            {isUser ? "You" : "AI"}
-          </div>
+          {/* Avatar — only for AI */}
+          {!isUser && (
+            <div
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-zinc-700 bg-zinc-800 text-xs font-semibold text-zinc-100"
+              aria-hidden
+            >
+              AI
+            </div>
+          )}
 
           {/* Bubble */}
           <div
             className={`rounded-2xl px-4 py-2.5 text-sm leading-relaxed shadow-sm ${
               isUser
-                ? "rounded-br-md bg-white text-zinc-900"
-                : "rounded-bl-md bg-zinc-800 text-zinc-100 border border-zinc-700/50"
+                ? "rounded-br-none bg-white text-zinc-900"
+                : "rounded-bl-none bg-zinc-800 text-zinc-100 border border-zinc-700/50"
             } ${message.status === "sending" ? "opacity-70" : ""}`}
           >
             {/* Attachments — image preview for user, documents open externally (no preview) */}
@@ -91,7 +89,7 @@ export default function ChatMessage({ message }: Props) {
                       <button
                         type="button"
                         onClick={() => setFullscreen(a.previewUrl!)}
-                        className="block overflow-hidden rounded-lg border border-zinc-200 focus:outline-none focus:ring-2 focus:ring-pink-400"
+                        className="block overflow-hidden rounded-lg border border-zinc-200 focus:outline-none"
                         aria-label={`View ${a.name} fullscreen`}
                       >
                         <img
@@ -108,15 +106,15 @@ export default function ChatMessage({ message }: Props) {
                       <button
                         type="button"
                         onClick={() => handleOpenDocument(a.path, a.name)}
-                        className={`flex max-w-[260px] items-center gap-2 rounded-lg border bg-zinc-50 px-3 py-2 text-left hover:bg-zinc-100 focus:outline-none focus:ring-2 focus:ring-pink-400 ${
+                        className={`flex max-w-[260px] items-center gap-2 rounded-lg border bg-zinc-50 px-3 py-2 text-left hover:bg-zinc-100 focus:outline-none ${
                           isUser ? "border-zinc-200 text-zinc-700" : "border-zinc-700 bg-zinc-700 text-zinc-200"
                         }`}
                         aria-label={`Open ${a.name} in system viewer`}
                         title={a.path ?? a.name}
                       >
-                        <FileText className="h-4 w-4 shrink-0 text-zinc-500" />
+                        <FileText className="h-5 w-5 shrink-0 text-zinc-500" />
                         <span className="truncate text-xs font-medium">{a.name}</span>
-                        <ExternalLink className="h-3 w-3 shrink-0 text-zinc-400" />
+                        <ExternalLink className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
                       </button>
                     ) : (
                       <span
@@ -124,7 +122,7 @@ export default function ChatMessage({ message }: Props) {
                           isUser ? "bg-zinc-100 text-zinc-700" : "bg-zinc-700 text-zinc-200"
                         }`}
                       >
-                        {a.type === "image" ? <ImageIcon className="h-3 w-3" /> : <FileText className="h-3 w-3" />} {a.name}
+                        {a.type === "image" ? <ImageIcon className="h-4 w-4" /> : <FileText className="h-4 w-4" />} {a.name}
                       </span>
                     )}
                   </div>

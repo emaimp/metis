@@ -292,72 +292,84 @@ export default function ChatInput({ onSend, onBulkSend, disabled }: Props) {
           onChange={(e) => handleFileChange(e, "image")}
         />
 
-        {/* Bulk preview */}
-        {hasBulk && bulkDir && (
-          <div className="mb-2 flex items-center justify-between rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2">
-            <div className="flex items-center gap-2 overflow-hidden">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-zinc-800 text-zinc-300">
-                <FolderOpen className="h-4 w-4" />
-              </span>
-              <span className="truncate text-xs text-zinc-200">
-                {bulkPaths.length} files — {bulkDir.split(/[/\\]/).pop() ?? bulkDir}
-              </span>
-              <span className="shrink-0 text-[11px] text-zinc-500">bulk</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                clearBulk();
-                setError(null);
-              }}
-              className="ml-2 shrink-0 rounded-full p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
-              aria-label="Remove bulk"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        )}
-
-        {/* Attachment preview — single file only */}
-        {file && !hasBulk && (
-          <div className="mb-2 flex items-center justify-between rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2">
-            <div className="flex items-center gap-2 overflow-hidden">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-zinc-800 text-zinc-300">
-                {fileKind === "image" ? <ImageIcon className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
-              </span>
-              <span className="truncate text-xs text-zinc-200">{file.name}</span>
-              <span className="shrink-0 text-[11px] text-zinc-500">
-                ({(file.size / 1024).toFixed(1)} KB • {fileKind})
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                clearSingle();
-                setError(null);
-              }}
-              className="ml-2 shrink-0 rounded-full p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
-              aria-label="Remove file"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        )}
-
         {error && <p className="mb-2 text-xs text-red-400">{error}</p>}
 
-        {/* Input + tools extension */}
+        {/* Input + extensions (tools + attachment as input extension) */}
         <div className="relative">
-          {/* Tools submenu — extends as input extension, not a floating card */}
-          {mentionOpen && (
-            <div ref={mentionRef} className="absolute bottom-full left-0 right-0 -mb-px">
-              <ToolMentionMenu query={mentionQuery} onSelect={handleSelectMention} onClose={() => setMentionOpen(false)} />
+          {/* Extensions — stacked above input, seamless with input border */}
+          {(mentionOpen || (hasBulk && bulkDir) || (file && !hasBulk)) && (
+            <div ref={mentionOpen ? mentionRef : undefined} className="absolute bottom-full left-0 right-0 -mb-px flex flex-col">
+              {mentionOpen && (
+                <div className={(hasBulk && bulkDir) || (file && !hasBulk) ? "[&>div]:rounded-none [&>div]:border-b-0" : ""}>
+                  <ToolMentionMenu query={mentionQuery} onSelect={handleSelectMention} onClose={() => setMentionOpen(false)} />
+                </div>
+              )}
+              {mentionOpen && ((hasBulk && bulkDir) || (file && !hasBulk)) && (
+                <div className="border-x border-zinc-700 bg-zinc-900">
+                  <div className="mx-2 border-t border-zinc-800" />
+                </div>
+              )}
+              {hasBulk && bulkDir ? (
+                <div
+                  className={`flex items-center justify-between border bg-zinc-900 px-3 py-2 shadow-[0_1px_0_0_#18181b] ${
+                    mentionOpen ? "rounded-none border-zinc-700 border-t-0" : "rounded-none border-zinc-700 border-b-0"
+                  }`}
+                >
+                  <div className="flex items-center gap-2 overflow-hidden">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-zinc-800 text-zinc-300">
+                      <FolderOpen className="h-4 w-4" />
+                    </span>
+                    <span className="truncate text-xs text-zinc-200">
+                      {bulkPaths.length} files — {bulkDir.split(/[/\\]/).pop() ?? bulkDir}
+                    </span>
+                    <span className="shrink-0 text-[11px] text-zinc-500">bulk</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearBulk();
+                      setError(null);
+                    }}
+                    className="ml-2 shrink-0 rounded-full p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
+                    aria-label="Remove bulk"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              ) : file && !hasBulk ? (
+                <div
+                  className={`flex items-center justify-between border bg-zinc-900 px-3 py-2 shadow-[0_1px_0_0_#18181b] ${
+                    mentionOpen ? "rounded-none border-zinc-700 border-t-0" : "rounded-none border-zinc-700 border-b-0"
+                  }`}
+                >
+                  <div className="flex items-center gap-2 overflow-hidden">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-zinc-800 text-zinc-300">
+                      {fileKind === "image" ? <ImageIcon className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
+                    </span>
+                    <span className="truncate text-xs text-zinc-200">{file.name}</span>
+                    <span className="shrink-0 text-[11px] text-zinc-500">
+                      ({(file.size / 1024).toFixed(1)} KB • {fileKind})
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearSingle();
+                      setError(null);
+                    }}
+                    className="ml-2 shrink-0 rounded-full p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
+                    aria-label="Remove file"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              ) : null}
             </div>
           )}
 
           <div
             className={`flex items-center gap-2 border bg-zinc-900 px-3 py-2 shadow-sm focus-within:border-zinc-600 ${
-              mentionOpen ? "rounded-b-2xl rounded-t-none border-zinc-700 border-t-0" : "rounded-2xl border-zinc-800"
+              mentionOpen || (hasBulk && bulkDir) || (file && !hasBulk) ? "rounded-none border-zinc-700" : "rounded-none border-zinc-800"
             }`}
           >
           {/* Single upload button with submenu */}
