@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, FileText, Image as ImageIcon, X } from "lucide-react";
+import { AlertTriangle, ExternalLink, FileText, Image as ImageIcon, X } from "lucide-react";
+import { openPath } from "@tauri-apps/plugin-opener";
 import type { Message } from "../../types/chat";
 
 interface Props {
@@ -15,6 +16,20 @@ export default function ChatMessage({ message }: Props) {
   // Do NOT revoke on React.StrictMode remount — that would invalidate the preview.
   // URLs are revoked only when the message is truly removed (ChatContainer unmount) or on page unload.
   // For 1-image-per-bubble the RAM cost is negligible and avoids the early-revoke bug.
+
+  const handleOpenDocument = async (path?: string, name?: string) => {
+    if (!path) {
+      // No real path (fallback file input) — cannot open externally
+      alert(`No hay ruta real para "${name ?? "documento"}". Vuelve a adjuntarlo vía + → Document (diálogo nativo) para abrirlo con el visor externo.`);
+      return;
+    }
+    try {
+      await openPath(path);
+    } catch (e) {
+      const detail = e instanceof Error ? e.message : String(e);
+      alert(`No se pudo abrir "${name ?? path}": ${detail}`);
+    }
+  };
 
   // Close fullscreen on Escape
   useEffect(() => {
@@ -67,7 +82,7 @@ export default function ChatMessage({ message }: Props) {
                 : "rounded-bl-md bg-zinc-800 text-zinc-100 border border-zinc-700/50"
             } ${message.status === "sending" ? "opacity-70" : ""}`}
           >
-            {/* Attachments — image preview for user with max-h-64 + click fullscreen */}
+            {/* Attachments — image preview for user, documents open externally (no preview) */}
             {message.attachments && message.attachments.length > 0 && (
               <div className="mb-2 flex flex-col gap-2">
                 {message.attachments.map((a, i) => (
@@ -88,6 +103,20 @@ export default function ChatMessage({ message }: Props) {
                             (e.currentTarget as HTMLImageElement).style.display = "none";
                           }}
                         />
+                      </button>
+                    ) : a.type === "document" && isUser ? (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenDocument(a.path, a.name)}
+                        className={`flex max-w-[260px] items-center gap-2 rounded-lg border bg-zinc-50 px-3 py-2 text-left hover:bg-zinc-100 focus:outline-none focus:ring-2 focus:ring-pink-400 ${
+                          isUser ? "border-zinc-200 text-zinc-700" : "border-zinc-700 bg-zinc-700 text-zinc-200"
+                        }`}
+                        aria-label={`Open ${a.name} in system viewer`}
+                        title={a.path ?? a.name}
+                      >
+                        <FileText className="h-4 w-4 shrink-0 text-zinc-500" />
+                        <span className="truncate text-xs font-medium">{a.name}</span>
+                        <ExternalLink className="h-3 w-3 shrink-0 text-zinc-400" />
                       </button>
                     ) : (
                       <span

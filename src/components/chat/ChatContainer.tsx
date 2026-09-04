@@ -73,7 +73,7 @@ export default function ChatContainer({ onLoadingChange }: Props) {
       return;
     }
 
-    // Create user message — image preview for user bubble (N files stays as chip in bulk)
+    // Create user message — image preview for user bubble (docs open externally, no preview)
     const previewUrl = fileKind === "image" && file ? URL.createObjectURL(file) : undefined;
     const userMsg: Message = {
       id: `u-${Date.now()}`,
