@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { FileText, FolderOpen, Image as ImageIcon, Plus, Send, X } from "lucide-react";
+import { ChevronDown, FileText, FolderOpen, Image as ImageIcon, Plus, Send, X } from "lucide-react";
 import { fileFromPath, listSupportedFiles, pickDirectoryViaDialog, pickDocumentViaDialog, pickImageViaDialog } from "../../services/fs";
 import { TOOL_DEFS } from "../../types/chat";
 import ToolMentionMenu from "./ToolMentionMenu";
@@ -13,12 +13,15 @@ interface Props {
   ) => void;
   onBulkSend?: (message: string, paths: string[], dir: string) => void;
   disabled?: boolean;
+  models?: string[];
+  selectedModel?: string;
+  onModelChange?: (model: string) => void;
 }
 
 const DOC_ACCEPT = ".txt,.pdf,.docx";
 const IMAGE_ACCEPT = ".png,.jpg,.jpeg,.gif,.webp,.bmp";
 
-export default function ChatInput({ onSend, onBulkSend, disabled }: Props) {
+export default function ChatInput({ onSend, onBulkSend, disabled, models = [], selectedModel = "", onModelChange }: Props) {
   const [value, setValue] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [fileKind, setFileKind] = useState<"document" | "image" | null>(null);
@@ -30,6 +33,7 @@ export default function ChatInput({ onSend, onBulkSend, disabled }: Props) {
   const [mentionOpen, setMentionOpen] = useState(false);
   const [mentionQuery, setMentionQuery] = useState("");
   const [mentionStart, setMentionStart] = useState<number | null>(null);
+  const [modelMenuOpen, setModelMenuOpen] = useState(false);
 
   const docInputRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
@@ -37,22 +41,25 @@ export default function ChatInput({ onSend, onBulkSend, disabled }: Props) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const highlightRef = useRef<HTMLDivElement>(null);
   const mentionRef = useRef<HTMLDivElement>(null);
+  const modelRef = useRef<HTMLDivElement>(null);
 
   const hasBulk = bulkPaths.length > 0;
   const canSend = (value.trim().length > 0 || file !== null || hasBulk) && !disabled;
 
   // Close submenus when clicking outside
   useEffect(() => {
-    if (!menuOpen && !mentionOpen) return;
+    if (!menuOpen && !mentionOpen && !modelMenuOpen) return;
     const handler = (e: MouseEvent) => {
       if (menuRef.current && menuRef.current.contains(e.target as Node)) return;
       if (mentionRef.current && mentionRef.current.contains(e.target as Node)) return;
+      if (modelRef.current && modelRef.current.contains(e.target as Node)) return;
       setMenuOpen(false);
       setMentionOpen(false);
+      setModelMenuOpen(false);
     };
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
-  }, [menuOpen, mentionOpen]);
+  }, [menuOpen, mentionOpen, modelMenuOpen]);
 
   // Detect @ mention isolated at the start (to avoid emails)
   // Trigger only when the trimmed text before cursor starts with "@"
@@ -458,6 +465,51 @@ export default function ChatInput({ onSend, onBulkSend, disabled }: Props) {
               aria-label="Chat input"
               spellCheck={false}
             />
+          </div>
+
+          {/* Model selector — frameless text to the left of Send */}
+          <div className="relative flex shrink-0" ref={modelRef}>
+            <button
+              type="button"
+              onClick={() => setModelMenuOpen((o) => !o)}
+              disabled={disabled}
+              className="flex h-8 max-w-[160px] items-center gap-1 bg-transparent px-2 text-xs text-zinc-400 hover:text-zinc-200 disabled:opacity-30"
+              aria-label="Select model"
+              aria-expanded={modelMenuOpen}
+              aria-haspopup="listbox"
+              title={selectedModel || "Select model"}
+            >
+              <span className="truncate">{selectedModel || (models.length === 0 ? "No models" : "Auto")}</span>
+              <ChevronDown className={`h-3 w-3 shrink-0 text-zinc-500 transition-transform ${modelMenuOpen ? "rotate-180" : ""}`} />
+            </button>
+            {modelMenuOpen && (
+              <div
+                role="listbox"
+                className="absolute bottom-full right-0 mb-2 max-h-48 w-56 overflow-auto border border-zinc-800 bg-zinc-900 p-1 shadow-xl"
+              >
+                {models.length === 0 ? (
+                  <p className="px-3 py-2 text-xs text-zinc-500">No models available — Ollama unreachable</p>
+                ) : (
+                  models.map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      role="option"
+                      aria-selected={selectedModel === m}
+                      onClick={() => {
+                        onModelChange?.(m);
+                        setModelMenuOpen(false);
+                      }}
+                      className={`flex w-full items-center px-3 py-2 text-left text-xs hover:bg-zinc-800 ${
+                        selectedModel === m ? "bg-zinc-800 text-white" : "text-zinc-300"
+                      }`}
+                    >
+                      <span className="truncate">{m}</span>
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
           </div>
 
           <button

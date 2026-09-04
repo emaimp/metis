@@ -40,6 +40,19 @@ export function getApiUrl(): string {
   return (url ?? "http://localhost:8000").replace(/\/$/, "");
 }
 
+// Fetch Ollama models from GET /models
+export async function getModels(): Promise<string[]> {
+  const apiUrl = getApiUrl();
+  const res = await fetch(`${apiUrl}/models`);
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok) {
+    const detail = (data.detail as string) || `Error ${res.status}`;
+    throw new Error(detail);
+  }
+  if (Array.isArray(data.models)) return data.models as string[];
+  return [];
+}
+
 // Send a chat request to POST /chat (multipart/form-data)
 export async function postChat(options: ChatOptions): Promise<ChatSuccess> {
   const { message, document, image, model, existingCategories, existingFiles } = options;

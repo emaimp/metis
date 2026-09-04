@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { BulkRenameItem, Message } from "../../types/chat";
-import { postChat } from "../../services/chat";
+import { getModels, postChat } from "../../services/chat";
 import {
   categorizeFile,
   fileFromPath,
@@ -43,6 +43,25 @@ export default function ChatContainer({ onLoadingChange }: Props) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [models, setModels] = useState<string[]>([]);
+  const [selectedModel, setSelectedModel] = useState("");
+
+  // Load Ollama models once
+  useEffect(() => {
+    let cancelled = false;
+    getModels()
+      .then((list) => {
+        if (cancelled) return;
+        setModels(list);
+        if (list.length > 0) setSelectedModel((prev) => prev || list[0]);
+      })
+      .catch(() => {
+        if (!cancelled) setModels([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Notify parent (App/Sidebar) about loading status
   const setLoading = (value: boolean) => {
@@ -103,6 +122,7 @@ export default function ChatContainer({ onLoadingChange }: Props) {
         message: text,
         document: fileKind === "document" ? file : null,
         image: fileKind === "image" ? file : null,
+        model: selectedModel || undefined,
         existingFiles,
         existingCategories,
       });
@@ -262,6 +282,7 @@ export default function ChatContainer({ onLoadingChange }: Props) {
         }
         const result = await postChat({
           message: text,
+          model: selectedModel || undefined,
           existingFiles,
           existingCategories,
           ...opts,
@@ -604,7 +625,14 @@ export default function ChatContainer({ onLoadingChange }: Props) {
         onBulkCategorizeApply={handleBulkCategorizeApply}
         onBulkCancel={handleBulkCancel}
       />
-      <ChatInput onSend={handleSend} onBulkSend={handleBulkSend} disabled={isLoading || renamingId !== null} />
+      <ChatInput
+        onSend={handleSend}
+        onBulkSend={handleBulkSend}
+        disabled={isLoading || renamingId !== null}
+        models={models}
+        selectedModel={selectedModel}
+        onModelChange={setSelectedModel}
+      />
     </div>
   );
 }
