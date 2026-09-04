@@ -86,22 +86,24 @@ export default function ChatMessage({ message }: Props) {
                 {message.attachments.map((a, i) => (
                   <div key={i}>
                     {a.type === "image" && a.previewUrl && isUser ? (
-                      <button
-                        type="button"
-                        onClick={() => setFullscreen(a.previewUrl!)}
-                        className="block overflow-hidden rounded-lg border border-zinc-200 focus:outline-none"
-                        aria-label={`View ${a.name} fullscreen`}
-                      >
-                        <img
-                          src={a.previewUrl}
-                          alt={a.name}
-                          className="max-h-64 max-w-[260px] cursor-pointer object-cover"
-                          loading="lazy"
-                          onError={(e) => {
-                            (e.currentTarget as HTMLImageElement).style.display = "none";
-                          }}
-                        />
-                      </button>
+                      <div className="flex justify-center">
+                        <button
+                          type="button"
+                          onClick={() => setFullscreen(a.previewUrl!)}
+                          className="block overflow-hidden rounded-lg border border-zinc-200 focus:outline-none"
+                          aria-label={`View ${a.name} fullscreen`}
+                        >
+                          <img
+                            src={a.previewUrl}
+                            alt={a.name}
+                            className="max-h-64 max-w-[260px] cursor-pointer object-cover"
+                            loading="lazy"
+                            onError={(e) => {
+                              (e.currentTarget as HTMLImageElement).style.display = "none";
+                            }}
+                          />
+                        </button>
+                      </div>
                     ) : a.type === "document" && isUser ? (
                       <button
                         type="button"
@@ -163,7 +165,7 @@ export default function ChatMessage({ message }: Props) {
           <img
             src={fullscreen}
             alt="Fullscreen"
-            className="max-h-[90vh] max-w-[90vw] rounded-lg object-contain"
+            className="max-h-[90vh] max-w-[90vw] object-contain"
             onClick={(e) => e.stopPropagation()}
           />
         </div>
