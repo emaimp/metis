@@ -96,10 +96,33 @@ export default function ChatInput({ onSend, onBulkSend, disabled, models = [], s
     }
   };
 
+  // Auto-resize textarea to fit content up to 5 lines — with scrollbar
+  const resizeTextarea = () => {
+    const el = textareaRef.current;
+    const hl = highlightRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    // 5 lines * 20px (leading-5) + 16px vertical padding (py-2) = ~116px
+    const maxH = 116;
+    const h = Math.min(el.scrollHeight, maxH);
+    el.style.height = `${h}px`;
+    el.style.overflowY = el.scrollHeight > maxH ? "auto" : "hidden";
+    if (hl) {
+      hl.style.height = `${h}px`;
+      hl.scrollTop = el.scrollTop;
+    }
+  };
+
+  useEffect(() => {
+    resizeTextarea();
+  }, [value]);
+
   const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const newVal = e.target.value;
     setValue(newVal);
     detectMention(newVal, e.target.selectionStart);
+    // resize on next paint after value update
+    requestAnimationFrame(resizeTextarea);
   };
 
   const handleSelectMention = (id: string) => {
@@ -301,11 +324,11 @@ export default function ChatInput({ onSend, onBulkSend, disabled, models = [], s
 
         {error && <p className="mb-2 text-xs text-red-400">{error}</p>}
 
-        {/* Input + extensions (tools + attachment as input extension) */}
+        {/* Input + extensions (tools + attachment) */}
         <div className="relative">
-          {/* Extensions — stacked above input, seamless with input border */}
+          {/* Extensions — stacked above input, input top border always visible */}
           {(mentionOpen || (hasBulk && bulkDir) || (file && !hasBulk)) && (
-            <div ref={mentionOpen ? mentionRef : undefined} className="absolute bottom-full left-0 right-0 -mb-px flex flex-col">
+            <div ref={mentionOpen ? mentionRef : undefined} className="absolute bottom-full left-0 right-0 mb-2 flex flex-col">
               {mentionOpen && (
                 <div className={(hasBulk && bulkDir) || (file && !hasBulk) ? "[&>div]:rounded-none [&>div]:border-b-0" : ""}>
                   <ToolMentionMenu query={mentionQuery} onSelect={handleSelectMention} onClose={() => setMentionOpen(false)} />
@@ -318,8 +341,8 @@ export default function ChatInput({ onSend, onBulkSend, disabled, models = [], s
               )}
               {hasBulk && bulkDir ? (
                 <div
-                  className={`flex items-center justify-between border bg-zinc-900 px-3 py-2 shadow-[0_1px_0_0_#18181b] ${
-                    mentionOpen ? "rounded-none border-zinc-700 border-t-0" : "rounded-none border-zinc-700 border-b-0"
+                  className={`flex items-center justify-between border bg-zinc-900 px-3 py-2 ${
+                    mentionOpen ? "rounded-none border-zinc-700 border-t-0" : "rounded-none border-zinc-700"
                   }`}
                 >
                   <div className="flex items-center gap-2 overflow-hidden">
@@ -345,8 +368,8 @@ export default function ChatInput({ onSend, onBulkSend, disabled, models = [], s
                 </div>
               ) : file && !hasBulk ? (
                 <div
-                  className={`flex items-center justify-between border bg-zinc-900 px-3 py-2 shadow-[0_1px_0_0_#18181b] ${
-                    mentionOpen ? "rounded-none border-zinc-700 border-t-0" : "rounded-none border-zinc-700 border-b-0"
+                  className={`flex items-center justify-between border bg-zinc-900 px-3 py-2 ${
+                    mentionOpen ? "rounded-none border-zinc-700 border-t-0" : "rounded-none border-zinc-700"
                   }`}
                 >
                   <div className="flex items-center gap-2 overflow-hidden">
@@ -371,157 +394,166 @@ export default function ChatInput({ onSend, onBulkSend, disabled, models = [], s
                   </button>
                 </div>
               ) : null}
+              {/* Permanent divider between input and file/tools — always visible */}
+              <div className="border-x border-zinc-700 bg-zinc-900">
+                <div className="mx-2 border-t border-zinc-800" />
+              </div>
             </div>
           )}
 
           <div
-            className={`flex items-center gap-2 border bg-zinc-900 px-3 py-2 shadow-sm focus-within:border-zinc-600 ${
+            className={`flex flex-col border bg-zinc-900 px-3 py-2 shadow-sm focus-within:border-zinc-600 ${
               mentionOpen || (hasBulk && bulkDir) || (file && !hasBulk) ? "rounded-none border-zinc-700" : "rounded-none border-zinc-800"
             }`}
           >
-          {/* Single upload button with submenu */}
-          <div className="relative flex shrink-0" ref={menuRef}>
-            <button
-              type="button"
-              onClick={() => setMenuOpen((o) => !o)}
-              disabled={disabled}
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-zinc-800 text-zinc-300 hover:bg-zinc-700 hover:text-white disabled:opacity-30"
-              title="Upload file"
-              aria-label="Upload file"
-              aria-expanded={menuOpen}
-              aria-haspopup="menu"
-            >
-              <Plus className="h-4 w-4" />
-            </button>
-
-            {/* Submenu — Documents+Images together, Folder separate */}
-            {menuOpen && (
+            {/* Text input — isolated full width on top */}
+            <div className="relative flex-1">
+              {/* Highlight backdrop — shows same text with pink @ */}
               <div
-                role="menu"
-                className="absolute bottom-full left-0 mb-2 w-64 rounded-xl border border-zinc-800 bg-zinc-900 p-1.5 shadow-xl"
+                ref={highlightRef}
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 overflow-auto whitespace-pre-wrap break-words bg-transparent px-0 py-2 text-sm leading-5 text-white"
+                style={{ height: "auto", maxHeight: 116 }}
               >
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={handlePickDocumentNative}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-zinc-200 hover:bg-zinc-800"
-                >
-                  <FileText className="h-4 w-4" />
-                  Document
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={handlePickImageNative}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-zinc-200 hover:bg-zinc-800"
-                >
-                  <ImageIcon className="h-4 w-4" />
-                  Image
-                </button>
-                <div className="my-1 border-t border-zinc-800" />
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={handlePickFolderNative}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-zinc-200 hover:bg-zinc-800"
-                >
-                  <FolderOpen className="h-4 w-4" />
-                  <span>
-                    Folder <span className="text-xs font-normal text-zinc-500">(all supported files)</span>
-                  </span>
-                </button>
+                {value ? (
+                  <>
+                    {renderHighlight(value)}
+                    {/* Ensure trailing newline keeps height */}
+                    <br />
+                  </>
+                ) : null}
               </div>
-            )}
-          </div>
-
-          {/* Textarea with mention detection + pink @ highlight */}
-          <div className="relative flex-1">
-            {/* Highlight backdrop — shows same text with pink @ */}
-            <div
-              ref={highlightRef}
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 max-h-32 overflow-hidden whitespace-pre-wrap break-words bg-transparent px-0 py-2 text-sm leading-5 text-white"
-            >
-              {value ? (
-                <>
-                  {renderHighlight(value)}
-                  {/* Ensure trailing newline keeps height */}
-                  <br />
-                </>
-              ) : null}
+              <textarea
+                ref={textareaRef}
+                rows={1}
+                value={value}
+                onChange={handleChange}
+                onKeyDown={handleKeyDown}
+                onSelect={handleSelect}
+                onClick={handleSelect}
+                onScroll={handleScroll}
+                placeholder={disabled ? "Sending..." : "Type a message... (Enter to send, @ for tools)"}
+                disabled={disabled}
+                className="w-full resize-none overflow-auto bg-transparent py-2 text-sm leading-5 text-transparent caret-white placeholder:text-zinc-500 selection:bg-zinc-700 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                style={{ height: "auto", maxHeight: 116 }}
+                aria-label="Chat input"
+                spellCheck={false}
+              />
             </div>
-            <textarea
-              ref={textareaRef}
-              rows={1}
-              value={value}
-              onChange={handleChange}
-              onKeyDown={handleKeyDown}
-              onSelect={handleSelect}
-              onClick={handleSelect}
-              onScroll={handleScroll}
-              placeholder={disabled ? "Sending..." : "Type a message... (Enter to send, @ for tools)"}
-              disabled={disabled}
-              className="max-h-32 w-full resize-none bg-transparent py-2 text-sm leading-5 text-transparent caret-white placeholder:text-zinc-500 selection:bg-zinc-700 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
-              aria-label="Chat input"
-              spellCheck={false}
-            />
-          </div>
 
-          {/* Model selector — frameless text to the left of Send */}
-          <div className="relative flex shrink-0" ref={modelRef}>
-            <button
-              type="button"
-              onClick={() => setModelMenuOpen((o) => !o)}
-              disabled={disabled}
-              className="flex h-8 max-w-[160px] items-center gap-1 bg-transparent px-2 text-xs text-zinc-400 hover:text-zinc-200 disabled:opacity-30"
-              aria-label="Select model"
-              aria-expanded={modelMenuOpen}
-              aria-haspopup="listbox"
-              title={selectedModel || "Select model"}
-            >
-              <span className="truncate">{selectedModel || (models.length === 0 ? "No models" : "Auto")}</span>
-              <ChevronDown className={`h-3 w-3 shrink-0 text-zinc-500 transition-transform ${modelMenuOpen ? "rotate-180" : ""}`} />
-            </button>
-            {modelMenuOpen && (
-              <div
-                role="listbox"
-                className="absolute bottom-full right-0 mb-2 max-h-48 w-56 overflow-auto border border-zinc-800 bg-zinc-900 p-1 shadow-xl"
-              >
-                {models.length === 0 ? (
-                  <p className="px-3 py-2 text-xs text-zinc-500">No models available — Ollama unreachable</p>
-                ) : (
-                  models.map((m) => (
+            {/* Bottom toolbar — interaction only (no input in middle) */}
+            <div className="flex items-center justify-between pt-2">
+              <div className="relative flex shrink-0" ref={menuRef}>
+                <button
+                  type="button"
+                  onClick={() => setMenuOpen((o) => !o)}
+                  disabled={disabled}
+                  className="flex h-8 w-8 items-center justify-center rounded-full bg-zinc-800 text-zinc-300 hover:bg-zinc-700 hover:text-white disabled:opacity-30"
+                  title="Upload file"
+                  aria-label="Upload file"
+                  aria-expanded={menuOpen}
+                  aria-haspopup="menu"
+                >
+                  <Plus className="h-4 w-4" />
+                </button>
+
+                {/* Submenu — Documents+Images together, Folder separate */}
+                {menuOpen && (
+                  <div
+                    role="menu"
+                    className="absolute bottom-full left-0 mb-2 w-64 rounded-xl border border-zinc-800 bg-zinc-900 p-1.5 shadow-xl"
+                  >
                     <button
-                      key={m}
                       type="button"
-                      role="option"
-                      aria-selected={selectedModel === m}
-                      onClick={() => {
-                        onModelChange?.(m);
-                        setModelMenuOpen(false);
-                      }}
-                      className={`flex w-full items-center px-3 py-2 text-left text-xs hover:bg-zinc-800 ${
-                        selectedModel === m ? "bg-zinc-800 text-white" : "text-zinc-300"
-                      }`}
+                      role="menuitem"
+                      onClick={handlePickDocumentNative}
+                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-zinc-200 hover:bg-zinc-800"
                     >
-                      <span className="truncate">{m}</span>
+                      <FileText className="h-4 w-4" />
+                      Document
                     </button>
-                  ))
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={handlePickImageNative}
+                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-zinc-200 hover:bg-zinc-800"
+                    >
+                      <ImageIcon className="h-4 w-4" />
+                      Image
+                    </button>
+                    <div className="my-1 border-t border-zinc-800" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={handlePickFolderNative}
+                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-zinc-200 hover:bg-zinc-800"
+                    >
+                      <FolderOpen className="h-4 w-4" />
+                      <span>
+                        Folder <span className="text-xs font-normal text-zinc-500">(all supported files)</span>
+                      </span>
+                    </button>
+                  </div>
                 )}
               </div>
-            )}
-          </div>
 
-          <button
-            type="button"
-            onClick={handleSend}
-            disabled={!canSend}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-zinc-900 disabled:cursor-not-allowed disabled:opacity-40 hover:bg-zinc-100"
-            aria-label="Send message"
-            title="Send (Enter)"
-          >
-            <Send className="h-4 w-4" />
-          </button>
+              <div className="flex items-center gap-2">
+                <div className="relative flex shrink-0" ref={modelRef}>
+                  <button
+                    type="button"
+                    onClick={() => setModelMenuOpen((o) => !o)}
+                    disabled={disabled}
+                    className="flex h-8 max-w-[160px] items-center gap-1 bg-transparent px-2 text-xs text-zinc-400 hover:text-zinc-200 disabled:opacity-30"
+                    aria-label="Select model"
+                    aria-expanded={modelMenuOpen}
+                    aria-haspopup="listbox"
+                    title={selectedModel || "Select model"}
+                  >
+                    <span className="truncate">{selectedModel || (models.length === 0 ? "No models" : "Auto")}</span>
+                    <ChevronDown className={`h-3 w-3 shrink-0 text-zinc-500 transition-transform ${modelMenuOpen ? "rotate-180" : ""}`} />
+                  </button>
+                  {modelMenuOpen && (
+                    <div
+                      role="listbox"
+                      className="absolute bottom-full right-0 mb-2 max-h-48 w-56 overflow-auto border border-zinc-800 bg-zinc-900 p-1 shadow-xl"
+                    >
+                      {models.length === 0 ? (
+                        <p className="px-3 py-2 text-xs text-zinc-500">No models available — Ollama unreachable</p>
+                      ) : (
+                        models.map((m) => (
+                          <button
+                            key={m}
+                            type="button"
+                            role="option"
+                            aria-selected={selectedModel === m}
+                            onClick={() => {
+                              onModelChange?.(m);
+                              setModelMenuOpen(false);
+                            }}
+                            className={`flex w-full items-center px-3 py-2 text-left text-xs hover:bg-zinc-800 ${
+                              selectedModel === m ? "bg-zinc-800 text-white" : "text-zinc-300"
+                            }`}
+                          >
+                            <span className="truncate">{m}</span>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleSend}
+                  disabled={!canSend}
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-zinc-900 disabled:cursor-not-allowed disabled:opacity-40 hover:bg-zinc-100"
+                  aria-label="Send message"
+                  title="Send (Enter)"
+                >
+                  <Send className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
           </div>
         </div>
 
