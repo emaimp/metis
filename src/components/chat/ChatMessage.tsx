@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { AlertTriangle, ExternalLink, FileText, Image as ImageIcon, X } from "lucide-react";
 import { openPath } from "@tauri-apps/plugin-opener";
 import type { Message } from "../../types/chat";
+import MarkdownBubble from "./MarkdownBubble";
 
 interface Props {
   message: Message;
@@ -131,7 +132,11 @@ export default function ChatMessage({ message }: Props) {
                 ))}
               </div>
             )}
-            <p className="whitespace-pre-wrap">{message.content}</p>
+            {isUser ? (
+              <p className="whitespace-pre-wrap break-words">{message.content}</p>
+            ) : (
+              <MarkdownBubble content={message.content} />
+            )}
             <div className="mt-1 flex items-center gap-2">
               {message.timestamp && (
                 <span className={`text-[11px] ${isUser ? "text-zinc-500" : "text-zinc-400"}`}>

@@ -1,0 +1,87 @@
+.markdown-bubble {
+  max-width: none;
+  font-size: 0.875rem;
+  line-height: 1.625;
+  color: #f4f4f5;
+}
+.markdown-bubble a {
+  color: #38bdf8;
+}
+.markdown-bubble a:hover {
+  text-decoration: underline;
+}
+.markdown-bubble blockquote {
+  border-left: 2px solid #52525b;
+  padding-left: 0.75rem;
+  color: #d4d4d8;
+}
+.markdown-bubble code {
+  background: #18181b;
+  border-radius: 0.25rem;
+  padding: 0.15rem 0.35rem;
+  font-size: 13px;
+  color: #f4f4f5;
+}
+.markdown-bubble h1 {
+  margin-top: 0.75rem;
+  font-size: 1rem;
+  font-weight: 600;
+  color: #f4f4f5;
+}
+.markdown-bubble h2 {
+  margin-top: 0.75rem;
+  font-size: 15px;
+  font-weight: 600;
+}
+.markdown-bubble h3 {
+  margin-top: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.markdown-bubble hr {
+  margin: 0.75rem 0;
+  border-color: #3f3f46;
+}
+.markdown-bubble li {
+  margin: 0.125rem 0;
+}
+.markdown-bubble ol {
+  list-style: decimal;
+  padding-left: 1.25rem;
+}
+.markdown-bubble ul {
+  list-style: disc;
+  padding-left: 1.25rem;
+}
+.markdown-bubble p {
+  margin: 0.5rem 0;
+}
+.markdown-bubble pre {
+  margin: 0.5rem 0;
+  overflow: auto;
+  border: 1px solid #3f3f46;
+  background: #18181b;
+  padding: 0.75rem;
+}
+.markdown-bubble pre code {
+  background: transparent;
+  padding: 0;
+}
+.markdown-bubble strong {
+  font-weight: 600;
+  color: #f4f4f5;
+}
+.markdown-bubble table {
+  margin: 0.5rem 0;
+  width: 100%;
+  border-collapse: collapse;
+}
+.markdown-bubble td,
+.markdown-bubble th {
+  border: 1px solid #3f3f46;
+  padding: 0.25rem 0.5rem;
+}
+.markdown-bubble th {
+  background: #18181b;
+  text-align: left;
+}
