@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, FileText, FolderOpen, Image as ImageIcon, Plus, Send, X } from "lucide-react";
+import { ChevronDown, FileText, FolderOpen, Image as ImageIcon, Plus, Send, Volume2, VolumeX, X } from "lucide-react";
 import { fileFromPath, listSupportedFiles, pickDirectoryViaDialog, pickDocumentViaDialog, pickImageViaDialog } from "../../services/fs";
 import { TOOL_DEFS } from "../../types/chat";
 import ToolMentionMenu from "./ToolMentionMenu";
@@ -16,12 +16,23 @@ interface Props {
   models?: string[];
   selectedModel?: string;
   onModelChange?: (model: string) => void;
+  isTtsEnabled?: boolean;
+  onTtsToggle?: () => void;
 }
 
 const DOC_ACCEPT = ".txt,.pdf,.docx";
 const IMAGE_ACCEPT = ".png,.jpg,.jpeg,.gif,.webp,.bmp";
 
-export default function ChatInput({ onSend, onBulkSend, disabled, models = [], selectedModel = "", onModelChange }: Props) {
+export default function ChatInput({
+  onSend,
+  onBulkSend,
+  disabled,
+  models = [],
+  selectedModel = "",
+  onModelChange,
+  isTtsEnabled = false,
+  onTtsToggle,
+}: Props) {
   const [value, setValue] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [fileKind, setFileKind] = useState<"document" | "image" | null>(null);
@@ -402,10 +413,24 @@ export default function ChatInput({ onSend, onBulkSend, disabled, models = [], s
           )}
 
           <div
-            className={`flex flex-col border bg-zinc-900 px-3 py-2 shadow-sm focus-within:border-zinc-600 ${
+            className={`relative flex flex-col border bg-zinc-900 px-3 py-2 pt-4 shadow-sm focus-within:border-zinc-600 ${
               mentionOpen || (hasBulk && bulkDir) || (file && !hasBulk) ? "rounded-none border-zinc-700" : "rounded-none border-zinc-800"
             }`}
           >
+            {/* TTS toggle — centered on top border */}
+            <button
+              type="button"
+              onClick={onTtsToggle}
+              className={`absolute -top-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full border px-3 py-1 text-xs shadow-md transition-colors ${
+                isTtsEnabled ? "border-zinc-600 bg-zinc-700 text-white" : "border-zinc-700 bg-zinc-900 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+              }`}
+              aria-label={isTtsEnabled ? "Disable audio" : "Enable audio"}
+              aria-pressed={isTtsEnabled}
+              title={isTtsEnabled ? "Audio ON — reproductor desplegado" : "Audio OFF — mostrar reproductor"}
+            >
+              {isTtsEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+              <span className="hidden sm:inline">{isTtsEnabled ? "Audio ON" : "Audio OFF"}</span>
+            </button>
             {/* Text input — isolated full width on top */}
             <div className="relative flex-1">
               {/* Highlight backdrop — shows same text with pink @ */}

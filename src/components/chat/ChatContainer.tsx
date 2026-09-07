@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import type { BulkRenameItem, Message } from "../../types/chat";
-import { getModels, postChat } from "../../services/chat";
+import { getModels, getVoices, postChat } from "../../services/chat";
+import type { VoiceCategory } from "../../services/chat";
+import AudioPlayer from "./AudioPlayer";
+import VoiceDialog from "./VoiceDialog";
 import {
   categorizeFile,
   fileFromPath,
@@ -45,6 +48,13 @@ export default function ChatContainer({ onLoadingChange }: Props) {
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [models, setModels] = useState<string[]>([]);
   const [selectedModel, setSelectedModel] = useState("");
+  const [isTtsEnabled, setIsTtsEnabled] = useState(false);
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [voices, setVoices] = useState<VoiceCategory[]>([]);
+  const [voiceSelections, setVoiceSelections] = useState<Record<string, string>>({});
+  const [voiceOpen, setVoiceOpen] = useState(false);
+  const [hasQueried, setHasQueried] = useState(false);
+  const [voiceFeedback, setVoiceFeedback] = useState<string | null>(null);
 
   // Load Ollama models once
   useEffect(() => {
@@ -62,6 +72,51 @@ export default function ChatContainer({ onLoadingChange }: Props) {
       cancelled = true;
     };
   }, []);
+
+  // Load voices once
+  useEffect(() => {
+    let cancelled = false;
+    getVoices()
+      .then((cats) => {
+        if (cancelled) return;
+        setVoices(cats);
+        // Prune stale selections for removed categories
+        const validIds = new Set(cats.map((c) => c.id));
+        setVoiceSelections((prev) => {
+          const next: Record<string, string> = {};
+          for (const [k, v] of Object.entries(prev)) {
+            if (validIds.has(k)) next[k] = v;
+          }
+          return next;
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setVoices([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Cleanup audio URL on unmount / change
+  useEffect(() => {
+    return () => {
+      if (audioUrl) URL.revokeObjectURL(audioUrl);
+    };
+  }, [audioUrl]);
+
+  const handleNewAudio = (base64: string, mimeType?: string) => {
+    // Revoke previous
+    if (audioUrl) URL.revokeObjectURL(audioUrl);
+    try {
+      const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+      const blob = new Blob([bytes], { type: mimeType ?? "audio/wav" });
+      const url = URL.createObjectURL(blob);
+      setAudioUrl(url);
+    } catch {
+      // ignore
+    }
+  };
 
   // Notify parent (App/Sidebar) about loading status
   const setLoading = (value: boolean) => {
@@ -118,11 +173,15 @@ export default function ChatContainer({ onLoadingChange }: Props) {
         }
       }
 
+      const isFreeChat = !isRename && !isCategorize;
+      const voice = Object.values(voiceSelections).join(", ");
       const result = await postChat({
         message: text,
         document: fileKind === "document" ? file : null,
         image: fileKind === "image" ? file : null,
         model: selectedModel || undefined,
+        tts: isTtsEnabled && isFreeChat ? true : undefined,
+        voice: isTtsEnabled && isFreeChat && voice ? voice : undefined,
         existingFiles,
         existingCategories,
       });
@@ -136,6 +195,11 @@ export default function ChatContainer({ onLoadingChange }: Props) {
           status: "sent",
         };
         setMessages((prev) => [...prev, assistantMsg]);
+        // Autoplay last audio only — TTS ignored for tools per docs/CHAT.md
+        if (result.audio_base64) {
+          handleNewAudio(result.audio_base64, result.mime_type);
+          setHasQueried(true);
+        }
       } else if ("new_name" in result) {
         const isSentinel = result.new_name === "unassigned";
         const extension = file ? getExtension(file.name) : undefined;
@@ -625,6 +689,16 @@ export default function ChatContainer({ onLoadingChange }: Props) {
         onBulkCategorizeApply={handleBulkCategorizeApply}
         onBulkCancel={handleBulkCancel}
       />
+      {isTtsEnabled && (
+        <AudioPlayer
+          src={audioUrl}
+          autoPlay
+          voiceLabel={voiceSelections["gender"] ?? "default"}
+          voiceFull={Object.values(voiceSelections).join(", ") || "default"}
+          onVoiceOpen={() => setVoiceOpen(true)}
+          voiceFeedback={voiceFeedback}
+        />
+      )}
       <ChatInput
         onSend={handleSend}
         onBulkSend={handleBulkSend}
@@ -632,6 +706,33 @@ export default function ChatContainer({ onLoadingChange }: Props) {
         models={models}
         selectedModel={selectedModel}
         onModelChange={setSelectedModel}
+        isTtsEnabled={isTtsEnabled}
+        onTtsToggle={() => setIsTtsEnabled((v) => !v)}
+      />
+      <VoiceDialog
+        open={voiceOpen}
+        categories={voices}
+        selections={voiceSelections}
+          onChange={(id, val) => {
+            setVoiceSelections((prev) => {
+              const next = { ...prev };
+              if (val === null) delete next[id];
+              else next[id] = val;
+              return next;
+            });
+            if (hasQueried && audioUrl) {
+              setVoiceFeedback("Voice will apply on next query");
+              setTimeout(() => setVoiceFeedback(null), 5000);
+            }
+          }}
+          onClose={() => setVoiceOpen(false)}
+          onClearAll={() => {
+            setVoiceSelections({});
+            if (hasQueried && audioUrl) {
+              setVoiceFeedback("Voice will apply on next query");
+              setTimeout(() => setVoiceFeedback(null), 5000);
+            }
+          }}
       />
     </div>
   );

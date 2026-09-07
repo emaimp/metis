@@ -1,14 +1,22 @@
+export interface VoiceCategory {
+  id: string;
+  label: string;
+  attributes: string[];
+}
+
 export interface ChatOptions {
   message: string;
   document?: File | null;
   image?: File | null;
   model?: string;
+  tts?: boolean;
+  voice?: string;
   existingCategories?: string;
   existingFiles?: string;
 }
 
 export type ChatSuccess =
-  | { response: string }
+  | { response: string; audio_base64?: string; mime_type?: string; sample_rate?: number }
   | { new_name: string }
   | { category: string };
 
@@ -53,9 +61,24 @@ export async function getModels(): Promise<string[]> {
   return [];
 }
 
+// Fetch voice categories from GET /voices
+export async function getVoices(): Promise<VoiceCategory[]> {
+  const apiUrl = getApiUrl();
+  const res = await fetch(`${apiUrl}/voices`);
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok) {
+    const detail = (data.detail as string) || `Error ${res.status}`;
+    throw new Error(detail);
+  }
+  if (Array.isArray((data as { categories?: unknown }).categories)) {
+    return (data as { categories: VoiceCategory[] }).categories;
+  }
+  return [];
+}
+
 // Send a chat request to POST /chat (multipart/form-data)
 export async function postChat(options: ChatOptions): Promise<ChatSuccess> {
-  const { message, document, image, model, existingCategories, existingFiles } = options;
+  const { message, document, image, model, tts, voice, existingCategories, existingFiles } = options;
 
   if (!message || !message.trim()) {
     throw new Error("Message cannot be empty");
@@ -80,6 +103,8 @@ export async function postChat(options: ChatOptions): Promise<ChatSuccess> {
   if (document) formData.append("document", document);
   if (image) formData.append("image", image);
   if (model) formData.append("model", model);
+  if (tts) formData.append("tts", "true");
+  if (tts && voice) formData.append("voice", voice);
   if (existingCategories) formData.append("existing_categories", existingCategories);
   if (existingFiles) formData.append("existing_files", existingFiles);
 
@@ -96,8 +121,14 @@ export async function postChat(options: ChatOptions): Promise<ChatSuccess> {
     throw new Error(detail);
   }
 
-  // Valid responses per docs/TOOLS.md
-  if (typeof data.response === "string") return { response: data.response };
+  // Valid responses
+  if (typeof data.response === "string")
+    return {
+      response: data.response,
+      audio_base64: typeof data.audio_base64 === "string" ? data.audio_base64 : undefined,
+      mime_type: typeof data.mime_type === "string" ? data.mime_type : undefined,
+      sample_rate: typeof data.sample_rate === "number" ? data.sample_rate : undefined,
+    };
   if (typeof data.new_name === "string") return { new_name: data.new_name };
   if (typeof data.category === "string") return { category: data.category };
 
