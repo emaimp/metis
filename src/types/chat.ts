@@ -57,6 +57,92 @@ export interface Message {
       };
 }
 
+// ---- Persistent chats API — server shapes ----
+
+export type ServerRole = "user" | "assistant";
+
+export interface ChatSummary {
+  id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+  message_count?: number;
+}
+
+export interface ServerAttachment {
+  id: string;
+  filename: string;
+  content_type: string;
+  size: number;
+}
+
+export interface ServerAudio {
+  id: string;
+  mime_type: string;
+  sample_rate: number;
+  size: number;
+  created_at: string;
+}
+
+export interface ServerMessage {
+  id: string;
+  chat_id: string;
+  role: ServerRole;
+  content: string;
+  model: string | null;
+  created_at: string;
+  response_time_ms: number | null;
+  attachments: ServerAttachment[];
+  audio: ServerAudio | null;
+}
+
+export interface ChatDetail {
+  id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+  messages: ServerMessage[];
+}
+
+export interface ChatMeta {
+  id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export type SendMessageResult =
+  | {
+      kind: "free";
+      user_message: ServerMessage;
+      assistant_message: ServerMessage;
+      chat: ChatMeta;
+      audio_base64: string | null;
+      mime_type: string | null;
+      sample_rate: number | null;
+    }
+  | {
+      kind: "rename";
+      new_name: string;
+      user_message: ServerMessage;
+      assistant_message: ServerMessage;
+      chat: ChatMeta;
+    }
+  | {
+      kind: "categorize";
+      category: string;
+      user_message: ServerMessage;
+      assistant_message: ServerMessage;
+      chat: ChatMeta;
+    };
+
+export interface MessageAudioResult {
+  audio: ServerAudio;
+  audio_base64: string;
+  mime_type: string;
+  sample_rate: number;
+}
+
 // Tool definitions — extensible for future tools
 export type ToolId = "@tool_rename" | "@tool_categorize";
 
