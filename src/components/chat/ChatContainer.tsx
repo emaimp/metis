@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { BulkRenameItem, ChatMeta, Message, ServerMessage } from "../../types/chat";
 import { getModels, getVoices } from "../../services/chat";
 import type { VoiceCategory } from "../../services/chat";
-import { createChat, getAttachmentUrl, getChat, sendChatMessage } from "../../services/chats";
+import { createChat, getAttachmentUrl, getAudioUrl, getChat, requestMessageAudio, sendChatMessage } from "../../services/chats";
 import AudioPlayer from "./AudioPlayer";
 import VoiceDialog from "./VoiceDialog";
 import {
@@ -48,6 +48,8 @@ function serverToUi(m: ServerMessage): Message {
     durationMs: m.response_time_ms ?? undefined,
     status: "sent",
     attachments: attachments?.length ? attachments : undefined,
+    serverChatId: m.chat_id,
+    audioId: m.audio?.id ?? null,
   };
 }
 function getDirFromPath(path: string): string {
@@ -84,6 +86,9 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [hasQueried, setHasQueried] = useState(false);
   const [voiceFeedback, setVoiceFeedback] = useState<string | null>(null);
+  const [audioCache, setAudioCache] = useState<Record<string, string>>({});
+  const [audioLoadingId, setAudioLoadingId] = useState<string | null>(null);
+  const cachedUrlsRef = useRef<Set<string>>(new Set());
 
   // Load Ollama models once
   useEffect(() => {
@@ -162,24 +167,41 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeChatId]);
 
-  // Cleanup audio URL on unmount / change
+  // Cleanup audio URL on unmount / change — cached per-message URLs are shared
   useEffect(() => {
     return () => {
-      if (audioUrl) URL.revokeObjectURL(audioUrl);
+      if (audioUrl && !cachedUrlsRef.current.has(audioUrl)) URL.revokeObjectURL(audioUrl);
     };
   }, [audioUrl]);
 
-  const handleNewAudio = (base64: string, mimeType?: string) => {
-    // Revoke previous
-    if (audioUrl) URL.revokeObjectURL(audioUrl);
+  // Revoke cached URLs once when the container unmounts
+  useEffect(() => {
+    const cached = cachedUrlsRef.current;
+    return () => {
+      cached.forEach((u) => URL.revokeObjectURL(u));
+    };
+  }, []);
+
+  function base64ToUrl(base64: string, mimeType?: string): string | null {
     try {
       const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
       const blob = new Blob([bytes], { type: mimeType ?? "audio/wav" });
-      const url = URL.createObjectURL(blob);
-      setAudioUrl(url);
+      return URL.createObjectURL(blob);
     } catch {
-      // ignore
+      return null;
     }
+  }
+
+  const cacheAudioUrl = (messageId: string, url: string) => {
+    cachedUrlsRef.current.add(url);
+    setAudioCache((prev) => (prev[messageId] === url ? prev : { ...prev, [messageId]: url }));
+  };
+
+  const setGlobalAudio = (url: string) => {
+    if (audioUrl && audioUrl !== url && !cachedUrlsRef.current.has(audioUrl)) {
+      URL.revokeObjectURL(audioUrl);
+    }
+    setAudioUrl(url);
   };
 
   // Notify parent (App/Sidebar) about loading status
@@ -270,7 +292,11 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
         setMessages((prev) => [...prev.filter((m) => m.id !== optimisticId), serverUser, assistantMsg]);
         // Autoplay last audio only — TTS ignored for tools
         if (result.audio_base64) {
-          handleNewAudio(result.audio_base64, result.mime_type ?? undefined);
+          const url = base64ToUrl(result.audio_base64, result.mime_type ?? undefined);
+          if (url) {
+            cacheAudioUrl(assistantMsg.id, url);
+            setGlobalAudio(url);
+          }
           setHasQueried(true);
         }
       } else if (result.kind === "rename") {
@@ -766,12 +792,75 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
     setMessages((prev) => [...prev, infoMsg]);
   };
 
+  const playMessageAudio = async (msg: Message) => {
+    const cached = audioCache[msg.id];
+    if (cached) {
+      setGlobalAudio(cached);
+      return;
+    }
+    if (!msg.serverChatId || !msg.audioId) return;
+    setAudioLoadingId(msg.id);
+    try {
+      const res = await fetch(getAudioUrl(msg.serverChatId, msg.audioId));
+      if (!res.ok) throw new Error(`Error ${res.status}`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      cacheAudioUrl(msg.id, url);
+      setGlobalAudio(url);
+    } catch (e) {
+      const detail = e instanceof Error ? e.message : "Unknown error";
+      const systemMsg: Message = {
+        id: `s-${Date.now()}`,
+        role: "system",
+        content: detail,
+        timestamp: nowTime(),
+        status: "error",
+      };
+      setMessages((prev) => [...prev, systemMsg]);
+    } finally {
+      setAudioLoadingId(null);
+    }
+  };
+
+  const generateMessageAudio = async (msg: Message) => {
+    if (!msg.serverChatId) return;
+    setAudioLoadingId(msg.id);
+    try {
+      const voice = Object.values(voiceSelections).join(", ");
+      const result = await requestMessageAudio(msg.serverChatId, msg.id, voice || undefined);
+      const url = base64ToUrl(result.audio_base64, result.mime_type);
+      if (!url) throw new Error("Unexpected server response");
+      cacheAudioUrl(msg.id, url);
+      setMessages((prev) =>
+        prev.map((m) => (m.id === msg.id ? { ...m, audioId: result.audio.id } : m))
+      );
+      setGlobalAudio(url);
+      setHasQueried(true);
+    } catch (e) {
+      const detail = e instanceof Error ? e.message : "Unknown error";
+      const systemMsg: Message = {
+        id: `s-${Date.now()}`,
+        role: "system",
+        content: detail,
+        timestamp: nowTime(),
+        status: "error",
+      };
+      setMessages((prev) => [...prev, systemMsg]);
+    } finally {
+      setAudioLoadingId(null);
+    }
+  };
+
   return (
     <div className="flex h-[100dvh] flex-1 flex-col bg-zinc-950">
       <ChatMessages
         messages={messages}
         isLoading={isLoading}
         renamingId={renamingId}
+        audioCache={audioCache}
+        audioLoadingId={audioLoadingId}
+        onPlayAudio={(m) => void playMessageAudio(m)}
+        onGenerateAudio={(m) => void generateMessageAudio(m)}
         onRenameConfirm={handleRenameConfirm}
         onRenameCancel={handleRenameCancel}
         onCategorizeConfirm={handleCategorizeConfirm}

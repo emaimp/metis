@@ -22,6 +22,8 @@ export interface Message {
   durationMs?: number;
   status?: "sending" | "sent" | "error";
   attachments?: { name: string; type: "document" | "image"; previewUrl?: string; path?: string; textPreview?: string; url?: string }[];
+  serverChatId?: string;
+  audioId?: string | null;
   // For tool results, extra metadata for rendering cards
   toolMeta?:
     | {

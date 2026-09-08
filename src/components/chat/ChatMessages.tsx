@@ -11,6 +11,10 @@ interface Props {
   messages: Message[];
   isLoading?: boolean;
   renamingId?: string | null;
+  audioCache?: Record<string, string>;
+  audioLoadingId?: string | null;
+  onPlayAudio?: (message: Message) => void;
+  onGenerateAudio?: (message: Message) => void;
   onRenameConfirm?: (id: string) => void;
   onRenameCancel?: (id: string) => void;
   onCategorizeConfirm?: (id: string) => void;
@@ -44,6 +48,10 @@ export default function ChatMessages({
   messages,
   isLoading,
   renamingId,
+  audioCache,
+  audioLoadingId,
+  onPlayAudio,
+  onGenerateAudio,
   onRenameConfirm,
   onRenameCancel,
   onCategorizeConfirm,
@@ -69,7 +77,13 @@ export default function ChatMessages({
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-6 sm:px-6">
         {messages.map((m) => (
           <div key={m.id} className="flex flex-col gap-2">
-            <ChatMessage message={m} />
+            <ChatMessage
+              message={m}
+              hasAudio={Boolean(m.audioId || (audioCache && audioCache[m.id]))}
+              audioLoading={audioLoadingId === m.id}
+              onPlayAudio={onPlayAudio}
+              onGenerateAudio={onGenerateAudio}
+            />
             {/* Single rename card */}
             {m.toolMeta?.kind === "rename" && (
               <div className="ml-11 max-w-[75%]">

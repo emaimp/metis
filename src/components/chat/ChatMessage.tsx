@@ -1,14 +1,18 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, ExternalLink, FileText, Image as ImageIcon, X } from "lucide-react";
+import { AlertTriangle, ExternalLink, FileText, Image as ImageIcon, Play, Volume2, X } from "lucide-react";
 import { openPath } from "@tauri-apps/plugin-opener";
 import type { Message } from "../../types/chat";
 import MarkdownBubble from "./MarkdownBubble";
 
 interface Props {
   message: Message;
+  hasAudio?: boolean;
+  audioLoading?: boolean;
+  onPlayAudio?: (message: Message) => void;
+  onGenerateAudio?: (message: Message) => void;
 }
 
-export default function ChatMessage({ message }: Props) {
+export default function ChatMessage({ message, hasAudio, audioLoading, onPlayAudio, onGenerateAudio }: Props) {
   const isUser = message.role === "user";
   const isSystem = message.role === "system";
   const [fullscreen, setFullscreen] = useState<string | null>(null);
@@ -165,6 +169,33 @@ export default function ChatMessage({ message }: Props) {
                 <span className="text-[11px] text-zinc-500">
                   {(message.durationMs / 1000).toFixed(2)}s
                 </span>
+              )}
+              {!isUser && message.serverChatId && (
+                hasAudio ? (
+                  <button
+                    type="button"
+                    onClick={() => onPlayAudio?.(message)}
+                    disabled={audioLoading}
+                    className="flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px] text-zinc-400 hover:bg-zinc-700 hover:text-white disabled:opacity-40"
+                    aria-label="Play audio"
+                    title="Play audio"
+                  >
+                    <Play className="h-3 w-3" />
+                    {audioLoading ? "…" : "Audio"}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onGenerateAudio?.(message)}
+                    disabled={audioLoading}
+                    className="flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px] text-zinc-500 hover:bg-zinc-700 hover:text-white disabled:opacity-40"
+                    aria-label="Generate audio"
+                    title="Generate audio"
+                  >
+                    <Volume2 className="h-3 w-3" />
+                    {audioLoading ? "…" : "Audio"}
+                  </button>
+                )
               )}
               {message.status === "sending" && (
                 <span className="text-[11px] text-zinc-400">Sending…</span>
