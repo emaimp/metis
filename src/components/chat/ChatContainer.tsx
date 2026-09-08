@@ -89,6 +89,13 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
   const [audioCache, setAudioCache] = useState<Record<string, string>>({});
   const [audioLoadingId, setAudioLoadingId] = useState<string | null>(null);
   const cachedUrlsRef = useRef<Set<string>>(new Set());
+  // Chats auto-created by an in-flight send render from local state; skip refetch
+  const justCreatedRef = useRef<Set<string>>(new Set());
+  const activeChatIdRef = useRef<string | null>(activeChatId);
+
+  useEffect(() => {
+    activeChatIdRef.current = activeChatId;
+  }, [activeChatId]);
 
   // Load Ollama models once
   useEffect(() => {
@@ -136,6 +143,10 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
   useEffect(() => {
     if (!activeChatId) {
       setMessages([]);
+      return;
+    }
+    if (justCreatedRef.current.has(activeChatId)) {
+      justCreatedRef.current.delete(activeChatId);
       return;
     }
     let cancelled = false;
@@ -263,9 +274,11 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
       let chatId = activeChatId;
       if (!chatId) {
         const created = await createChat();
+        justCreatedRef.current.add(created.id);
         onChatCreated?.(created);
         chatId = created.id;
       }
+      const viewChatId = chatId;
 
       const isFreeChat = !isRename && !isCategorize;
       const voice = Object.values(voiceSelections).join(", ");
@@ -281,6 +294,7 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
         existingCategories,
       });
       onChatUpdated?.(result.chat);
+      if (activeChatIdRef.current !== viewChatId) return;
 
       const serverUser = serverToUi(result.user_message);
       if (file && fileKind) {
@@ -344,6 +358,7 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
         setMessages((prev) => [...prev, assistantMsg]);
       }
     } catch (e) {
+      if (activeChatIdRef.current !== activeChatId) return;
       const detail = e instanceof Error ? e.message : "Unknown error";
       const systemMsg: Message = {
         id: `s-${Date.now()}`,
@@ -415,6 +430,7 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
     if (!bulkChatId) {
       try {
         const created = await createChat();
+        justCreatedRef.current.add(created.id);
         onChatCreated?.(created);
         bulkChatId = created.id;
       } catch (e) {
@@ -433,6 +449,7 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
     }
 
     const results: BulkRenameItem[] = [];
+    const bulkViewChatId = bulkChatId;
 
     for (let i = 0; i < paths.length; i++) {
       const path = paths[i];
@@ -440,13 +457,15 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
       const ext = getExtension(name);
       const fileDir = getDirFromPath(path) || dir;
 
-      setMessages((prev) =>
-        prev.map((m) =>
-          m.id === bulkId && m.toolMeta?.kind === bulkKind
-            ? { ...m, toolMeta: { ...m.toolMeta, progress: { current: i, total: paths.length } } as Message["toolMeta"] }
-            : m
-        )
-      );
+      if (activeChatIdRef.current === bulkViewChatId) {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === bulkId && m.toolMeta?.kind === bulkKind
+              ? { ...m, toolMeta: { ...m.toolMeta, progress: { current: i, total: paths.length } } as Message["toolMeta"] }
+              : m
+          )
+        );
+      }
 
       try {
         const file = await fileFromPath(path);
@@ -504,19 +523,25 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
         const n = p.split(/[/\\]/).pop() ?? p;
         return { oldPath: p, oldName: n, extension: getExtension(n), status: "failed" as const, error: "pending" };
       });
-      setMessages((prev) =>
-        prev.map((m) =>
-          m.id === bulkId && m.toolMeta?.kind === bulkKind
-            ? { ...m, toolMeta: { ...m.toolMeta, items: displayItems, progress: { current: i + 1, total: paths.length } } as Message["toolMeta"] }
-            : m
-        )
-      );
+      if (activeChatIdRef.current === bulkViewChatId) {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === bulkId && m.toolMeta?.kind === bulkKind
+              ? { ...m, toolMeta: { ...m.toolMeta, items: displayItems, progress: { current: i + 1, total: paths.length } } as Message["toolMeta"] }
+              : m
+          )
+        );
+      }
     }
 
     const proposedCount = results.filter((r) => r.status === "proposed").length;
     const content = isBulkCategorize
       ? `Proposed ${proposedCount + results.filter((r) => r.status === "unassigned").length}/${paths.length} categories — review and Apply All`
       : `Proposed ${proposedCount}/${paths.length} renames — review and Apply All`;
+    if (activeChatIdRef.current !== bulkViewChatId) {
+      setLoading(false);
+      return;
+    }
     setMessages((prev) =>
       prev.map((m) =>
         m.id === bulkId && m.toolMeta?.kind === bulkKind
