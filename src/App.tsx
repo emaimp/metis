@@ -3,7 +3,7 @@ import "./App.css";
 import { Sidebar, SidebarHandle } from "./components/layout";
 import { ChatContainer } from "./components/chat";
 import { createChat, deleteChat, listChats, renameChat } from "./services/chats";
-import type { ChatSummary } from "./types/chat";
+import type { ChatMeta, ChatSummary } from "./types/chat";
 
 function App() {
   const [open, setOpen] = useState(false);
@@ -84,6 +84,21 @@ function App() {
     []
   );
 
+  const handleChatCreated = useCallback((chat: ChatMeta) => {
+    setChats((prev) => (prev.some((c) => c.id === chat.id) ? prev : [{ ...chat }, ...prev]));
+    setActiveChatId(chat.id);
+  }, []);
+
+  const handleChatUpdated = useCallback((chat: ChatMeta) => {
+    setChats((prev) =>
+      prev.map((c) =>
+        c.id === chat.id
+          ? { ...c, title: chat.title, updated_at: chat.updated_at, message_count: (c.message_count ?? 0) + 2 }
+          : c
+      )
+    );
+  }, []);
+
   return (
     <div className="relative flex h-screen overflow-hidden bg-zinc-950">
       <Sidebar
@@ -104,7 +119,12 @@ function App() {
       <SidebarHandle open={open} onToggle={toggle} />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <ChatContainer onLoadingChange={setIsLoading} />
+        <ChatContainer
+          onLoadingChange={setIsLoading}
+          activeChatId={activeChatId}
+          onChatCreated={handleChatCreated}
+          onChatUpdated={handleChatUpdated}
+        />
       </div>
     </div>
   );

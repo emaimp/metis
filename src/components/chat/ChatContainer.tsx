@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import type { BulkRenameItem, Message } from "../../types/chat";
+import type { BulkRenameItem, ChatMeta, Message, ServerMessage } from "../../types/chat";
 import { getModels, getVoices, postChat } from "../../services/chat";
 import type { VoiceCategory } from "../../services/chat";
+import { createChat, getChat, sendChatMessage } from "../../services/chats";
 import AudioPlayer from "./AudioPlayer";
 import VoiceDialog from "./VoiceDialog";
 import {
@@ -24,6 +25,30 @@ function getExtension(name: string): string {
   return idx >= 0 ? name.slice(idx + 1).toLowerCase() : "";
 }
 
+function formatTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return nowTime();
+  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+function serverToUi(m: ServerMessage): Message {
+  const attachments = m.attachments?.map((a) => {
+    const ext = getExtension(a.filename);
+    return {
+      name: a.filename,
+      type: (isImageExt(ext) ? "image" : "document") as "document" | "image",
+    };
+  });
+  return {
+    id: m.id,
+    role: m.role,
+    content: m.content,
+    timestamp: formatTime(m.created_at),
+    durationMs: m.response_time_ms ?? undefined,
+    status: "sent",
+    attachments: attachments?.length ? attachments : undefined,
+  };
+}
 function getDirFromPath(path: string): string {
   const sep = path.includes("\\") ? "\\" : "/";
   const idx = path.lastIndexOf(sep);
@@ -39,9 +64,12 @@ function isImageExt(ext: string): boolean {
 
 interface Props {
   onLoadingChange?: (loading: boolean) => void;
+  activeChatId: string | null;
+  onChatCreated?: (chat: ChatMeta) => void;
+  onChatUpdated?: (chat: ChatMeta) => void;
 }
 
-export default function ChatContainer({ onLoadingChange }: Props) {
+export default function ChatContainer({ onLoadingChange, activeChatId, onChatCreated, onChatUpdated }: Props) {
   // Start empty — welcome placeholder is shown until the first message is sent
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -98,6 +126,41 @@ export default function ChatContainer({ onLoadingChange }: Props) {
     };
   }, []);
 
+  // Load active chat history; clears when no chat is selected
+  useEffect(() => {
+    if (!activeChatId) {
+      setMessages([]);
+      return;
+    }
+    let cancelled = false;
+    setLoading(true);
+    getChat(activeChatId)
+      .then((detail) => {
+        if (cancelled) return;
+        setMessages(detail.messages.map(serverToUi));
+      })
+      .catch((e) => {
+        if (cancelled) return;
+        const detail = e instanceof Error ? e.message : "Unknown error";
+        setMessages([
+          {
+            id: `s-${Date.now()}`,
+            role: "system",
+            content: detail,
+            timestamp: nowTime(),
+            status: "error",
+          },
+        ]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeChatId]);
+
   // Cleanup audio URL on unmount / change
   useEffect(() => {
     return () => {
@@ -147,10 +210,11 @@ export default function ChatContainer({ onLoadingChange }: Props) {
       return;
     }
 
-    // Create user message — image preview for user bubble (docs open externally, no preview)
+    // Optimistic user bubble with local preview; replaced by the persisted pair
     const previewUrl = fileKind === "image" && file ? URL.createObjectURL(file) : undefined;
+    const optimisticId = `u-${Date.now()}`;
     const userMsg: Message = {
-      id: `u-${Date.now()}`,
+      id: optimisticId,
       role: "user",
       content: text,
       timestamp: nowTime(),
@@ -173,10 +237,17 @@ export default function ChatContainer({ onLoadingChange }: Props) {
         }
       }
 
+      let chatId = activeChatId;
+      if (!chatId) {
+        const created = await createChat();
+        onChatCreated?.(created);
+        chatId = created.id;
+      }
+
       const isFreeChat = !isRename && !isCategorize;
       const voice = Object.values(voiceSelections).join(", ");
-      const start = Date.now();
-      const result = await postChat({
+      const result = await sendChatMessage({
+        chatId,
         message: text,
         document: fileKind === "document" ? file : null,
         image: fileKind === "image" ? file : null,
@@ -186,34 +257,29 @@ export default function ChatContainer({ onLoadingChange }: Props) {
         existingFiles,
         existingCategories,
       });
-      const durationMs = Date.now() - start;
+      onChatUpdated?.(result.chat);
 
-      if ("response" in result) {
-        const assistantMsg: Message = {
-          id: `a-${Date.now()}`,
-          role: "assistant",
-          content: result.response,
-          timestamp: nowTime(),
-          durationMs,
-          status: "sent",
-        };
-        setMessages((prev) => [...prev, assistantMsg]);
-        // Autoplay last audio only — TTS ignored for tools per docs/CHAT.md
+      const serverUser = serverToUi(result.user_message);
+      if (file && fileKind) {
+        serverUser.attachments = [{ name: file.name, type: fileKind, previewUrl, path: filePath ?? undefined }];
+      }
+
+      if (result.kind === "free") {
+        const assistantMsg = serverToUi(result.assistant_message);
+        setMessages((prev) => [...prev.filter((m) => m.id !== optimisticId), serverUser, assistantMsg]);
+        // Autoplay last audio only — TTS ignored for tools
         if (result.audio_base64) {
-          handleNewAudio(result.audio_base64, result.mime_type);
+          handleNewAudio(result.audio_base64, result.mime_type ?? undefined);
           setHasQueried(true);
         }
-      } else if ("new_name" in result) {
+      } else if (result.kind === "rename") {
         const isSentinel = result.new_name === "unassigned";
         const extension = file ? getExtension(file.name) : undefined;
         const assistantMsg: Message = {
-          id: `a-${Date.now()}`,
-          role: "assistant",
+          ...serverToUi(result.assistant_message),
           content: isSentinel
             ? "Analysis completed — not enough information to propose a name."
             : `Proposed new name: ${result.new_name}${extension ? `.${extension}` : ""}`,
-          timestamp: nowTime(),
-          status: "sent",
           toolMeta: {
             kind: "rename",
             oldPath: filePath ?? undefined,
@@ -223,17 +289,14 @@ export default function ChatContainer({ onLoadingChange }: Props) {
             sentinel: isSentinel,
           },
         };
-        setMessages((prev) => [...prev, assistantMsg]);
-      } else if ("category" in result) {
+        setMessages((prev) => [...prev.filter((m) => m.id !== optimisticId), serverUser, assistantMsg]);
+      } else if (result.kind === "categorize") {
         const isSentinel = result.category === "uncategorized";
         const assistantMsg: Message = {
-          id: `a-${Date.now()}`,
-          role: "assistant",
+          ...serverToUi(result.assistant_message),
           content: isSentinel
             ? "Analysis completed — file will be moved to uncategorized/"
             : `Proposed category: ${result.category}/`,
-          timestamp: nowTime(),
-          status: "sent",
           toolMeta: {
             kind: "categorize",
             oldPath: filePath ?? undefined,
@@ -242,7 +305,7 @@ export default function ChatContainer({ onLoadingChange }: Props) {
             sentinel: isSentinel,
           },
         };
-        setMessages((prev) => [...prev, assistantMsg]);
+        setMessages((prev) => [...prev.filter((m) => m.id !== optimisticId), serverUser, assistantMsg]);
       } else {
         const assistantMsg: Message = {
           id: `a-${Date.now()}`,
