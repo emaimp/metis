@@ -175,6 +175,7 @@ export default function ChatContainer({ onLoadingChange }: Props) {
 
       const isFreeChat = !isRename && !isCategorize;
       const voice = Object.values(voiceSelections).join(", ");
+      const start = Date.now();
       const result = await postChat({
         message: text,
         document: fileKind === "document" ? file : null,
@@ -185,6 +186,7 @@ export default function ChatContainer({ onLoadingChange }: Props) {
         existingFiles,
         existingCategories,
       });
+      const durationMs = Date.now() - start;
 
       if ("response" in result) {
         const assistantMsg: Message = {
@@ -192,6 +194,7 @@ export default function ChatContainer({ onLoadingChange }: Props) {
           role: "assistant",
           content: result.response,
           timestamp: nowTime(),
+          durationMs,
           status: "sent",
         };
         setMessages((prev) => [...prev, assistantMsg]);

@@ -143,6 +143,11 @@ export default function ChatMessage({ message }: Props) {
                   {message.timestamp}
                 </span>
               )}
+              {!isUser && message.durationMs !== undefined && (
+                <span className="text-[11px] text-zinc-500">
+                  {(message.durationMs / 1000).toFixed(2)}s
+                </span>
+              )}
               {message.status === "sending" && (
                 <span className="text-[11px] text-zinc-400">Sending…</span>
               )}

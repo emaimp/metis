@@ -19,6 +19,7 @@ export interface Message {
   role: Role;
   content: string;
   timestamp?: string;
+  durationMs?: number;
   status?: "sending" | "sent" | "error";
   attachments?: { name: string; type: "document" | "image"; previewUrl?: string; path?: string; textPreview?: string }[];
   // For tool results, extra metadata for rendering cards
