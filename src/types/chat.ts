@@ -21,7 +21,7 @@ export interface Message {
   timestamp?: string;
   durationMs?: number;
   status?: "sending" | "sent" | "error";
-  attachments?: { name: string; type: "document" | "image"; previewUrl?: string; path?: string; textPreview?: string }[];
+  attachments?: { name: string; type: "document" | "image"; previewUrl?: string; path?: string; textPreview?: string; url?: string }[];
   // For tool results, extra metadata for rendering cards
   toolMeta?:
     | {

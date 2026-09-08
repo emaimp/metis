@@ -81,21 +81,23 @@ export default function ChatMessage({ message }: Props) {
                 : "rounded-bl-none bg-zinc-800 text-zinc-100 border border-zinc-700/50"
             } ${message.status === "sending" ? "opacity-70" : ""}`}
           >
-            {/* Attachments — image preview for user, documents open externally (no preview) */}
+            {/* Attachments — local preview while sending, server URL once persisted */}
             {message.attachments && message.attachments.length > 0 && (
               <div className="mb-2 flex flex-col gap-2">
-                {message.attachments.map((a, i) => (
+                {message.attachments.map((a, i) => {
+                  const imgSrc = a.previewUrl ?? a.url;
+                  return (
                   <div key={i}>
-                    {a.type === "image" && a.previewUrl && isUser ? (
+                    {a.type === "image" && imgSrc ? (
                       <div className="flex justify-center">
                         <button
                           type="button"
-                          onClick={() => setFullscreen(a.previewUrl!)}
+                          onClick={() => setFullscreen(imgSrc)}
                           className="block overflow-hidden rounded-lg border border-zinc-200 focus:outline-none"
                           aria-label={`View ${a.name} fullscreen`}
                         >
                           <img
-                            src={a.previewUrl}
+                            src={imgSrc}
                             alt={a.name}
                             className="max-h-64 max-w-[260px] cursor-pointer object-cover"
                             loading="lazy"
@@ -105,7 +107,8 @@ export default function ChatMessage({ message }: Props) {
                           />
                         </button>
                       </div>
-                    ) : a.type === "document" && isUser ? (
+                    ) : a.type === "document" && (a.path || a.url) ? (
+                      a.path ? (
                       <button
                         type="button"
                         onClick={() => handleOpenDocument(a.path, a.name)}
@@ -119,6 +122,20 @@ export default function ChatMessage({ message }: Props) {
                         <span className="truncate text-xs font-medium">{a.name}</span>
                         <ExternalLink className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
                       </button>
+                      ) : (
+                      <a
+                        href={a.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex max-w-[260px] items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-left text-zinc-700 hover:bg-zinc-100 focus:outline-none"
+                        aria-label={`Download ${a.name}`}
+                        title={a.name}
+                      >
+                        <FileText className="h-5 w-5 shrink-0 text-zinc-500" />
+                        <span className="truncate text-xs font-medium">{a.name}</span>
+                        <ExternalLink className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+                      </a>
+                      )
                     ) : (
                       <span
                         className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] ${
@@ -129,7 +146,8 @@ export default function ChatMessage({ message }: Props) {
                       </span>
                     )}
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
             {isUser ? (

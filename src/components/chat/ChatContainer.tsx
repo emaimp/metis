@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import type { BulkRenameItem, ChatMeta, Message, ServerMessage } from "../../types/chat";
-import { getModels, getVoices, postChat } from "../../services/chat";
+import { getModels, getVoices } from "../../services/chat";
 import type { VoiceCategory } from "../../services/chat";
-import { createChat, getChat, sendChatMessage } from "../../services/chats";
+import { createChat, getAttachmentUrl, getChat, sendChatMessage } from "../../services/chats";
 import AudioPlayer from "./AudioPlayer";
 import VoiceDialog from "./VoiceDialog";
 import {
@@ -37,6 +37,7 @@ function serverToUi(m: ServerMessage): Message {
     return {
       name: a.filename,
       type: (isImageExt(ext) ? "image" : "document") as "document" | "image",
+      url: getAttachmentUrl(m.chat_id, a.id),
     };
   });
   return {
@@ -384,6 +385,27 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
     setMessages((prev) => [...prev, bulkMsg]);
     setLoading(true);
 
+    let bulkChatId = activeChatId;
+    if (!bulkChatId) {
+      try {
+        const created = await createChat();
+        onChatCreated?.(created);
+        bulkChatId = created.id;
+      } catch (e) {
+        const detail = e instanceof Error ? e.message : "Unknown error";
+        const systemMsg: Message = {
+          id: `s-${Date.now()}`,
+          role: "system",
+          content: detail,
+          timestamp: nowTime(),
+          status: "error",
+        };
+        setMessages((prev) => [...prev, systemMsg]);
+        setLoading(false);
+        return;
+      }
+    }
+
     const results: BulkRenameItem[] = [];
 
     for (let i = 0; i < paths.length; i++) {
@@ -402,7 +424,7 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
 
       try {
         const file = await fileFromPath(path);
-        const opts = isImageExt(ext) ? { image: file } : { document: file };
+        const isImg = isImageExt(ext);
         let existingFiles: string | undefined;
         let existingCategories: string | undefined;
         if (isBulkCategorize) {
@@ -410,16 +432,19 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
         } else {
           existingFiles = fileDir ? await getExistingFilesCsv(fileDir, ext) : undefined;
         }
-        const result = await postChat({
+        const result = await sendChatMessage({
+          chatId: bulkChatId,
           message: text,
           model: selectedModel || undefined,
+          document: isImg ? null : file,
+          image: isImg ? file : null,
           existingFiles,
           existingCategories,
-          ...opts,
         });
+        onChatUpdated?.(result.chat);
 
         if (isBulkCategorize) {
-          if ("category" in result) {
+          if (result.kind === "categorize") {
             const isSentinel = result.category === "uncategorized";
             results.push({
               oldPath: path,
@@ -432,7 +457,7 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
             results.push({ oldPath: path, oldName: name, extension: ext, status: "failed", error: "Unexpected response (no category)" });
           }
         } else {
-          if ("new_name" in result) {
+          if (result.kind === "rename") {
             if (result.new_name === "unassigned") {
               results.push({ oldPath: path, oldName: name, extension: ext, status: "unassigned" });
             } else {
