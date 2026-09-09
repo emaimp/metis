@@ -14,6 +14,7 @@ interface Props {
   onPlayRequest?: (message: Message) => void;
   onPauseRequest?: (message: Message) => void;
   onGenerateAudio?: (message: Message) => void;
+  onRegenerateAudio?: (message: Message) => void;
   onAudioEnded?: (message: Message) => void;
 }
 
@@ -26,6 +27,7 @@ export default function ChatMessage({
   onPlayRequest,
   onPauseRequest,
   onGenerateAudio,
+  onRegenerateAudio,
   onAudioEnded,
 }: Props) {
   const isUser = message.role === "user";
@@ -202,6 +204,7 @@ export default function ChatMessage({
                   onPlayRequest={() => onPlayRequest?.(message)}
                   onPauseRequest={() => onPauseRequest?.(message)}
                   onGenerate={() => onGenerateAudio?.(message)}
+                  onRegenerate={() => onRegenerateAudio?.(message)}
                   onEnded={() => onAudioEnded?.(message)}
                 />
               </>

@@ -212,3 +212,13 @@ export async function requestMessageAudio(
   }
   throw new Error("Unexpected server response");
 }
+
+// DELETE /chats/{id}/messages/{msg_id}/audio — drops the saved TTS so it can be regenerated
+export async function deleteMessageAudio(chatId: string, messageId: string): Promise<void> {
+  const res = await fetch(
+    `${getApiUrl()}/chats/${encodeURIComponent(chatId)}/messages/${encodeURIComponent(messageId)}/audio`,
+    { method: "DELETE" }
+  );
+  const data = await parseJson(res);
+  if (!res.ok) throwDetail(data, res);
+}

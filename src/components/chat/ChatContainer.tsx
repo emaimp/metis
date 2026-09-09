@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { BulkRenameItem, ChatMeta, Message, ServerMessage } from "../../types/chat";
 import { getModels, getVoices } from "../../services/chat";
 import type { VoiceCategory } from "../../services/chat";
-import { createChat, getAttachmentUrl, getAudioUrl, getChat, requestMessageAudio, sendChatMessage } from "../../services/chats";
+import { createChat, deleteMessageAudio, getAttachmentUrl, getAudioUrl, getChat, requestMessageAudio, sendChatMessage } from "../../services/chats";
 import VoiceDialog from "./VoiceDialog";
 import {
   categorizeFile,
@@ -867,6 +867,54 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
     }
   };
 
+  const regenerateMessageAudio = async (msg: Message) => {
+    if (!msg.serverChatId) return;
+    setAudioPlayingId((prev) => (prev === msg.id ? null : prev));
+    setAudioLoadingId(msg.id);
+    try {
+      if (msg.audioId) {
+        try {
+          await deleteMessageAudio(msg.serverChatId, msg.id);
+        } catch {
+          // The POST below is the source of truth; a stale delete just falls through.
+        }
+      }
+      const stale = audioCache[msg.id];
+      if (stale) {
+        cachedUrlsRef.current.delete(stale);
+        URL.revokeObjectURL(stale);
+        setAudioCache((prev) => {
+          if (!(msg.id in prev)) return prev;
+          const next = { ...prev };
+          delete next[msg.id];
+          return next;
+        });
+      }
+      const voice = Object.values(voiceSelections).join(", ");
+      const result = await requestMessageAudio(msg.serverChatId, msg.id, voice || undefined);
+      const url = base64ToUrl(result.audio_base64, result.mime_type);
+      if (!url) throw new Error("Unexpected server response");
+      cacheAudioUrl(msg.id, url);
+      setMessages((prev) =>
+        prev.map((m) => (m.id === msg.id ? { ...m, audioId: result.audio.id } : m))
+      );
+      if (activeChatIdRef.current !== msg.serverChatId) return;
+      setAudioPlayingId(msg.id);
+    } catch (e) {
+      const detail = e instanceof Error ? e.message : "Unknown error";
+      const systemMsg: Message = {
+        id: `s-${Date.now()}`,
+        role: "system",
+        content: detail,
+        timestamp: nowTime(),
+        status: "error",
+      };
+      setMessages((prev) => [...prev, systemMsg]);
+    } finally {
+      setAudioLoadingId(null);
+    }
+  };
+
   return (
     <div className="flex h-[100dvh] flex-1 flex-col bg-zinc-950">
       <ChatMessages
@@ -880,6 +928,7 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
         onPlayRequest={(m) => void playMessageAudio(m)}
         onPauseRequest={() => pauseMessageAudio()}
         onGenerateAudio={(m) => void generateMessageAudio(m)}
+        onRegenerateAudio={(m) => void regenerateMessageAudio(m)}
         onAudioEnded={(m) => handleAudioEnded(m)}
         onRenameConfirm={handleRenameConfirm}
         onRenameCancel={handleRenameCancel}

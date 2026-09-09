@@ -18,6 +18,7 @@ interface Props {
   onPlayRequest?: (message: Message) => void;
   onPauseRequest?: (message: Message) => void;
   onGenerateAudio?: (message: Message) => void;
+  onRegenerateAudio?: (message: Message) => void;
   onAudioEnded?: (message: Message) => void;
   onRenameConfirm?: (id: string) => void;
   onRenameCancel?: (id: string) => void;
@@ -59,6 +60,7 @@ export default function ChatMessages({
   onPlayRequest,
   onPauseRequest,
   onGenerateAudio,
+  onRegenerateAudio,
   onAudioEnded,
   onRenameConfirm,
   onRenameCancel,
@@ -94,6 +96,7 @@ export default function ChatMessages({
               onPlayRequest={onPlayRequest}
               onPauseRequest={onPauseRequest}
               onGenerateAudio={onGenerateAudio}
+              onRegenerateAudio={onRegenerateAudio}
               onAudioEnded={onAudioEnded}
             />
             {/* Single rename card */}

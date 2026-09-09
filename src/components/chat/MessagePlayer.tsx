@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Lock, Pause, Play, Volume2 } from "lucide-react";
+import { Lock, Pause, Play, RotateCw, Volume2 } from "lucide-react";
 
 interface Props {
   src: string | null;
@@ -12,6 +12,7 @@ interface Props {
   onPlayRequest: () => void;
   onPauseRequest: () => void;
   onGenerate: () => void;
+  onRegenerate: () => void;
   onEnded: () => void;
 }
 
@@ -33,6 +34,7 @@ export default function MessagePlayer({
   onPlayRequest,
   onPauseRequest,
   onGenerate,
+  onRegenerate,
   onEnded,
 }: Props) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -151,6 +153,16 @@ export default function MessagePlayer({
       <span className="shrink-0 text-[10px] tabular-nums text-zinc-500">
         {loading ? "…" : fmtTime(duration)}
       </span>
+      <button
+        type="button"
+        onClick={onRegenerate}
+        disabled={loading}
+        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-zinc-400 hover:bg-zinc-700 hover:text-white disabled:cursor-wait disabled:opacity-40"
+        aria-label="Regenerate audio"
+        title="Regenerate audio"
+      >
+        <RotateCw className="h-3 w-3" />
+      </button>
       <audio ref={audioRef} preload="metadata" className="hidden" />
     </div>
   );
