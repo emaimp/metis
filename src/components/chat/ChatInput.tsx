@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, FileText, FolderOpen, Image as ImageIcon, Plus, Send, Volume2, VolumeX, X } from "lucide-react";
+import { ChevronDown, FileText, FolderOpen, Image as ImageIcon, Mic, Plus, Send, Volume2, VolumeX, X } from "lucide-react";
 import { fileFromPath, listSupportedFiles, pickDirectoryViaDialog, pickDocumentViaDialog, pickImageViaDialog } from "../../services/fs";
 import { TOOL_DEFS } from "../../types/chat";
 import ToolMentionMenu from "./ToolMentionMenu";
@@ -18,6 +18,10 @@ interface Props {
   onModelChange?: (model: string) => void;
   isTtsEnabled?: boolean;
   onTtsToggle?: () => void;
+  voiceLabel?: string;
+  voiceFull?: string;
+  voiceFeedback?: string | null;
+  onVoiceOpen?: () => void;
 }
 
 const DOC_ACCEPT = ".txt,.pdf,.docx";
@@ -32,6 +36,10 @@ export default function ChatInput({
   onModelChange,
   isTtsEnabled = false,
   onTtsToggle,
+  voiceLabel = "default",
+  voiceFull = "default",
+  voiceFeedback = null,
+  onVoiceOpen,
 }: Props) {
   const [value, setValue] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -417,20 +425,35 @@ export default function ChatInput({
               mentionOpen || (hasBulk && bulkDir) || (file && !hasBulk) ? "rounded-none border-zinc-700" : "rounded-none border-zinc-800"
             }`}
           >
-            {/* TTS toggle — centered on top border */}
-            <button
-              type="button"
-              onClick={onTtsToggle}
-              className={`absolute -top-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full border px-3 py-1 text-xs shadow-md transition-colors ${
-                isTtsEnabled ? "border-zinc-600 bg-zinc-700 text-white" : "border-zinc-700 bg-zinc-900 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
-              }`}
-              aria-label={isTtsEnabled ? "Disable audio" : "Enable audio"}
-              aria-pressed={isTtsEnabled}
-              title={isTtsEnabled ? "Audio ON — reproductor desplegado" : "Audio OFF — mostrar reproductor"}
-            >
-              {isTtsEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
-              <span className="hidden sm:inline">{isTtsEnabled ? "Audio ON" : "Audio OFF"}</span>
-            </button>
+            {/* TTS toggle + voice — centered on top border */}
+            <div className="absolute -top-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={onTtsToggle}
+                className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs shadow-md transition-colors ${
+                  isTtsEnabled ? "border-zinc-600 bg-zinc-700 text-white" : "border-zinc-700 bg-zinc-900 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+                }`}
+                aria-label={isTtsEnabled ? "Disable audio" : "Enable audio"}
+                aria-pressed={isTtsEnabled}
+                title={isTtsEnabled ? "Audio ON — replies include audio" : "Audio OFF — players locked"}
+              >
+                {isTtsEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+                <span className="hidden sm:inline">{isTtsEnabled ? "Audio ON" : "Audio OFF"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={onVoiceOpen}
+                className="flex items-center gap-1.5 rounded-full border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-400 shadow-md hover:bg-zinc-800 hover:text-zinc-200"
+                aria-label="Voice"
+                title={voiceFeedback ?? voiceFull}
+              >
+                <Mic className="h-3 w-3" />
+                <span className="max-w-[80px] truncate">{voiceLabel}</span>
+              </button>
+            </div>
+            {voiceFeedback && (
+              <span className="absolute -top-3 right-2 hidden text-[10px] text-amber-400 sm:inline">{voiceFeedback}</span>
+            )}
             {/* Text input — isolated full width on top */}
             <div className="relative flex-1">
               {/* Highlight backdrop — shows same text with pink @ */}

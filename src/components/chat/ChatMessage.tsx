@@ -1,18 +1,33 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, ExternalLink, FileText, Image as ImageIcon, Play, Volume2, X } from "lucide-react";
+import { AlertTriangle, ExternalLink, FileText, Image as ImageIcon, X } from "lucide-react";
 import { openPath } from "@tauri-apps/plugin-opener";
 import type { Message } from "../../types/chat";
 import MarkdownBubble from "./MarkdownBubble";
+import MessagePlayer from "./MessagePlayer";
 
 interface Props {
   message: Message;
-  hasAudio?: boolean;
+  audioSrc?: string | null;
+  audioDisabled?: boolean;
   audioLoading?: boolean;
-  onPlayAudio?: (message: Message) => void;
+  audioPlaying?: boolean;
+  onPlayRequest?: (message: Message) => void;
+  onPauseRequest?: (message: Message) => void;
   onGenerateAudio?: (message: Message) => void;
+  onAudioEnded?: (message: Message) => void;
 }
 
-export default function ChatMessage({ message, hasAudio, audioLoading, onPlayAudio, onGenerateAudio }: Props) {
+export default function ChatMessage({
+  message,
+  audioSrc,
+  audioDisabled,
+  audioLoading,
+  audioPlaying,
+  onPlayRequest,
+  onPauseRequest,
+  onGenerateAudio,
+  onAudioEnded,
+}: Props) {
   const isUser = message.role === "user";
   const isSystem = message.role === "system";
   const [fullscreen, setFullscreen] = useState<string | null>(null);
@@ -25,14 +40,14 @@ export default function ChatMessage({ message, hasAudio, audioLoading, onPlayAud
   const handleOpenDocument = async (path?: string, name?: string) => {
     if (!path) {
       // No real path (fallback file input) — cannot open externally
-      alert(`No hay ruta real para "${name ?? "documento"}". Vuelve a adjuntarlo vía + → Document (diálogo nativo) para abrirlo con el visor externo.`);
+      alert(`No local path for "${name ?? "document"}". Re-attach it via + → Document (native dialog) to open it with the system viewer.`);
       return;
     }
     try {
       await openPath(path);
     } catch (e) {
       const detail = e instanceof Error ? e.message : String(e);
-      alert(`No se pudo abrir "${name ?? path}": ${detail}`);
+      alert(`Could not open "${name ?? path}": ${detail}`);
     }
   };
 
@@ -170,37 +185,27 @@ export default function ChatMessage({ message, hasAudio, audioLoading, onPlayAud
                   {(message.durationMs / 1000).toFixed(2)}s
                 </span>
               )}
-              {!isUser && message.serverChatId && (
-                hasAudio ? (
-                  <button
-                    type="button"
-                    onClick={() => onPlayAudio?.(message)}
-                    disabled={audioLoading}
-                    className="flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px] text-zinc-400 hover:bg-zinc-700 hover:text-white disabled:opacity-40"
-                    aria-label="Play audio"
-                    title="Play audio"
-                  >
-                    <Play className="h-3 w-3" />
-                    {audioLoading ? "…" : "Audio"}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => onGenerateAudio?.(message)}
-                    disabled={audioLoading}
-                    className="flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px] text-zinc-500 hover:bg-zinc-700 hover:text-white disabled:opacity-40"
-                    aria-label="Generate audio"
-                    title="Generate audio"
-                  >
-                    <Volume2 className="h-3 w-3" />
-                    {audioLoading ? "…" : "Audio"}
-                  </button>
-                )
-              )}
               {message.status === "sending" && (
                 <span className="text-[11px] text-zinc-400">Sending…</span>
               )}
             </div>
+            {!isUser && message.serverChatId && (
+              <>
+                <div className="my-2 border-t border-zinc-700/60" aria-hidden="true" />
+                <MessagePlayer
+                  src={audioSrc ?? null}
+                  canPlay={Boolean(audioSrc || message.audioId)}
+                  disabled={Boolean(audioDisabled)}
+                  loading={Boolean(audioLoading)}
+                  needsGeneration={!audioSrc && !message.audioId}
+                  playing={Boolean(audioPlaying)}
+                  onPlayRequest={() => onPlayRequest?.(message)}
+                  onPauseRequest={() => onPauseRequest?.(message)}
+                  onGenerate={() => onGenerateAudio?.(message)}
+                  onEnded={() => onAudioEnded?.(message)}
+                />
+              </>
+            )}
           </div>
         </div>
       </div>

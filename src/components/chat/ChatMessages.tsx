@@ -13,8 +13,12 @@ interface Props {
   renamingId?: string | null;
   audioCache?: Record<string, string>;
   audioLoadingId?: string | null;
-  onPlayAudio?: (message: Message) => void;
+  audioPlayingId?: string | null;
+  audioDisabled?: boolean;
+  onPlayRequest?: (message: Message) => void;
+  onPauseRequest?: (message: Message) => void;
   onGenerateAudio?: (message: Message) => void;
+  onAudioEnded?: (message: Message) => void;
   onRenameConfirm?: (id: string) => void;
   onRenameCancel?: (id: string) => void;
   onCategorizeConfirm?: (id: string) => void;
@@ -50,8 +54,12 @@ export default function ChatMessages({
   renamingId,
   audioCache,
   audioLoadingId,
-  onPlayAudio,
+  audioPlayingId,
+  audioDisabled,
+  onPlayRequest,
+  onPauseRequest,
   onGenerateAudio,
+  onAudioEnded,
   onRenameConfirm,
   onRenameCancel,
   onCategorizeConfirm,
@@ -79,10 +87,14 @@ export default function ChatMessages({
           <div key={m.id} className="flex flex-col gap-2">
             <ChatMessage
               message={m}
-              hasAudio={Boolean(m.audioId || (audioCache && audioCache[m.id]))}
+              audioSrc={audioCache ? audioCache[m.id] : undefined}
+              audioDisabled={audioDisabled}
               audioLoading={audioLoadingId === m.id}
-              onPlayAudio={onPlayAudio}
+              audioPlaying={audioPlayingId === m.id}
+              onPlayRequest={onPlayRequest}
+              onPauseRequest={onPauseRequest}
               onGenerateAudio={onGenerateAudio}
+              onAudioEnded={onAudioEnded}
             />
             {/* Single rename card */}
             {m.toolMeta?.kind === "rename" && (

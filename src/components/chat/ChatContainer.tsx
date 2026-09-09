@@ -3,7 +3,6 @@ import type { BulkRenameItem, ChatMeta, Message, ServerMessage } from "../../typ
 import { getModels, getVoices } from "../../services/chat";
 import type { VoiceCategory } from "../../services/chat";
 import { createChat, getAttachmentUrl, getAudioUrl, getChat, requestMessageAudio, sendChatMessage } from "../../services/chats";
-import AudioPlayer from "./AudioPlayer";
 import VoiceDialog from "./VoiceDialog";
 import {
   categorizeFile,
@@ -80,11 +79,10 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
   const [models, setModels] = useState<string[]>([]);
   const [selectedModel, setSelectedModel] = useState("");
   const [isTtsEnabled, setIsTtsEnabled] = useState(false);
-  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [audioPlayingId, setAudioPlayingId] = useState<string | null>(null);
   const [voices, setVoices] = useState<VoiceCategory[]>([]);
   const [voiceSelections, setVoiceSelections] = useState<Record<string, string>>({});
   const [voiceOpen, setVoiceOpen] = useState(false);
-  const [hasQueried, setHasQueried] = useState(false);
   const [voiceFeedback, setVoiceFeedback] = useState<string | null>(null);
   const [audioCache, setAudioCache] = useState<Record<string, string>>({});
   const [audioLoadingId, setAudioLoadingId] = useState<string | null>(null);
@@ -178,13 +176,6 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeChatId]);
 
-  // Cleanup audio URL on unmount / change — cached per-message URLs are shared
-  useEffect(() => {
-    return () => {
-      if (audioUrl && !cachedUrlsRef.current.has(audioUrl)) URL.revokeObjectURL(audioUrl);
-    };
-  }, [audioUrl]);
-
   // Revoke cached URLs once when the container unmounts
   useEffect(() => {
     const cached = cachedUrlsRef.current;
@@ -206,13 +197,6 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
   const cacheAudioUrl = (messageId: string, url: string) => {
     cachedUrlsRef.current.add(url);
     setAudioCache((prev) => (prev[messageId] === url ? prev : { ...prev, [messageId]: url }));
-  };
-
-  const setGlobalAudio = (url: string) => {
-    if (audioUrl && audioUrl !== url && !cachedUrlsRef.current.has(audioUrl)) {
-      URL.revokeObjectURL(audioUrl);
-    }
-    setAudioUrl(url);
   };
 
   // Notify parent (App/Sidebar) about loading status
@@ -304,14 +288,13 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
       if (result.kind === "free") {
         const assistantMsg = serverToUi(result.assistant_message);
         setMessages((prev) => [...prev.filter((m) => m.id !== optimisticId), serverUser, assistantMsg]);
-        // Autoplay last audio only — TTS ignored for tools
+        // Autoplay in its own bubble — TTS ignored for tools
         if (result.audio_base64) {
           const url = base64ToUrl(result.audio_base64, result.mime_type ?? undefined);
           if (url) {
             cacheAudioUrl(assistantMsg.id, url);
-            setGlobalAudio(url);
+            setAudioPlayingId(assistantMsg.id);
           }
-          setHasQueried(true);
         }
       } else if (result.kind === "rename") {
         const isSentinel = result.new_name === "unassigned";
@@ -820,7 +803,7 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
   const playMessageAudio = async (msg: Message) => {
     const cached = audioCache[msg.id];
     if (cached) {
-      setGlobalAudio(cached);
+      setAudioPlayingId(msg.id);
       return;
     }
     if (!msg.serverChatId || !msg.audioId) return;
@@ -831,7 +814,8 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       cacheAudioUrl(msg.id, url);
-      setGlobalAudio(url);
+      if (activeChatIdRef.current !== msg.serverChatId) return;
+      setAudioPlayingId(msg.id);
     } catch (e) {
       const detail = e instanceof Error ? e.message : "Unknown error";
       const systemMsg: Message = {
@@ -847,6 +831,14 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
     }
   };
 
+  const pauseMessageAudio = () => {
+    setAudioPlayingId(null);
+  };
+
+  const handleAudioEnded = (msg: Message) => {
+    setAudioPlayingId((prev) => (prev === msg.id ? null : prev));
+  };
+
   const generateMessageAudio = async (msg: Message) => {
     if (!msg.serverChatId) return;
     setAudioLoadingId(msg.id);
@@ -859,8 +851,7 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
       setMessages((prev) =>
         prev.map((m) => (m.id === msg.id ? { ...m, audioId: result.audio.id } : m))
       );
-      setGlobalAudio(url);
-      setHasQueried(true);
+      setAudioPlayingId(msg.id);
     } catch (e) {
       const detail = e instanceof Error ? e.message : "Unknown error";
       const systemMsg: Message = {
@@ -884,8 +875,12 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
         renamingId={renamingId}
         audioCache={audioCache}
         audioLoadingId={audioLoadingId}
-        onPlayAudio={(m) => void playMessageAudio(m)}
+        audioPlayingId={audioPlayingId}
+        audioDisabled={!isTtsEnabled}
+        onPlayRequest={(m) => void playMessageAudio(m)}
+        onPauseRequest={() => pauseMessageAudio()}
         onGenerateAudio={(m) => void generateMessageAudio(m)}
+        onAudioEnded={(m) => handleAudioEnded(m)}
         onRenameConfirm={handleRenameConfirm}
         onRenameCancel={handleRenameCancel}
         onCategorizeConfirm={handleCategorizeConfirm}
@@ -894,16 +889,6 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
         onBulkCategorizeApply={handleBulkCategorizeApply}
         onBulkCancel={handleBulkCancel}
       />
-      {isTtsEnabled && (
-        <AudioPlayer
-          src={audioUrl}
-          autoPlay
-          voiceLabel={voiceSelections["gender"] ?? "default"}
-          voiceFull={Object.values(voiceSelections).join(", ") || "default"}
-          onVoiceOpen={() => setVoiceOpen(true)}
-          voiceFeedback={voiceFeedback}
-        />
-      )}
       <ChatInput
         onSend={handleSend}
         onBulkSend={handleBulkSend}
@@ -913,6 +898,10 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
         onModelChange={setSelectedModel}
         isTtsEnabled={isTtsEnabled}
         onTtsToggle={() => setIsTtsEnabled((v) => !v)}
+        voiceLabel={voiceSelections["gender"] ?? "default"}
+        voiceFull={Object.values(voiceSelections).join(", ") || "default"}
+        voiceFeedback={voiceFeedback}
+        onVoiceOpen={() => setVoiceOpen(true)}
       />
       <VoiceDialog
         open={voiceOpen}
@@ -925,18 +914,14 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
               else next[id] = val;
               return next;
             });
-            if (hasQueried && audioUrl) {
-              setVoiceFeedback("Voice will apply on next query");
-              setTimeout(() => setVoiceFeedback(null), 5000);
-            }
+            setVoiceFeedback("Voice applies to the next audio");
+            setTimeout(() => setVoiceFeedback(null), 5000);
           }}
           onClose={() => setVoiceOpen(false)}
           onClearAll={() => {
             setVoiceSelections({});
-            if (hasQueried && audioUrl) {
-              setVoiceFeedback("Voice will apply on next query");
-              setTimeout(() => setVoiceFeedback(null), 5000);
-            }
+            setVoiceFeedback("Voice applies to the next audio");
+            setTimeout(() => setVoiceFeedback(null), 5000);
           }}
       />
     </div>
