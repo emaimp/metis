@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, FileText, FolderOpen, Image as ImageIcon, Mic, Plus, Send, Volume2, VolumeX, X } from "lucide-react";
+import { Bot, ChevronDown, FileText, FolderOpen, Image as ImageIcon, Mic, Plus, Send, Volume2, VolumeX, X } from "lucide-react";
 import { fileFromPath, listSupportedFiles, pickDirectoryViaDialog, pickDocumentViaDialog, pickImageViaDialog } from "../../services/fs";
 import { TOOL_DEFS } from "../../types/chat";
 import ToolMentionMenu from "./ToolMentionMenu";
@@ -419,36 +419,10 @@ export default function ChatInput({
           )}
 
           <div
-            className={`relative flex flex-col border bg-zinc-900 px-3 py-2 pt-4 shadow-sm focus-within:border-zinc-600 ${
+            className={`relative flex flex-col border bg-zinc-900 px-3 py-2 shadow-sm focus-within:border-zinc-600 ${
               mentionOpen || (hasBulk && bulkDir) || (file && !hasBulk) ? "rounded-none border-zinc-700" : "rounded-none border-zinc-800"
             }`}
           >
-            {/* TTS toggle + voice — centered on top border */}
-            <div className="absolute -top-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5">
-              <button
-                type="button"
-                onClick={onTtsToggle}
-                className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs shadow-md transition-colors ${
-                  isTtsEnabled ? "border-zinc-600 bg-zinc-700 text-white" : "border-zinc-700 bg-zinc-900 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
-                }`}
-                aria-label={isTtsEnabled ? "Disable audio" : "Enable audio"}
-                aria-pressed={isTtsEnabled}
-                title={isTtsEnabled ? "Audio ON — replies include audio" : "Audio OFF — players locked"}
-              >
-                {isTtsEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
-                <span className="hidden sm:inline">{isTtsEnabled ? "Audio ON" : "Audio OFF"}</span>
-              </button>
-              <button
-                type="button"
-                onClick={onVoiceOpen}
-                className="flex items-center gap-1.5 rounded-full border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-400 shadow-md hover:bg-zinc-800 hover:text-zinc-200"
-                aria-label="Voice"
-                title={voiceFull}
-              >
-                <Mic className="h-3 w-3" />
-                <span className="max-w-[80px] truncate">{voiceLabel}</span>
-              </button>
-            </div>
             {/* Text input — isolated full width on top */}
             <div className="relative flex-1">
               {/* Highlight backdrop — shows same text with pink @ */}
@@ -486,12 +460,12 @@ export default function ChatInput({
 
             {/* Bottom toolbar — interaction only (no input in middle) */}
             <div className="flex items-center justify-between pt-2">
-              <div className="relative flex shrink-0" ref={menuRef}>
+              <div className="relative flex shrink-0 items-center gap-1.5" ref={menuRef}>
                 <button
                   type="button"
                   onClick={() => setMenuOpen((o) => !o)}
                   disabled={disabled}
-                  className="flex h-8 w-8 items-center justify-center rounded-full bg-zinc-800 text-zinc-300 hover:bg-zinc-700 hover:text-white disabled:opacity-30"
+                  className="flex h-8 w-8 items-center justify-center rounded-none bg-transparent text-zinc-300 hover:bg-zinc-700 hover:text-white disabled:opacity-30"
                   title="Upload file"
                   aria-label="Upload file"
                   aria-expanded={menuOpen}
@@ -499,6 +473,45 @@ export default function ChatInput({
                 >
                   <Plus className="h-4 w-4" />
                 </button>
+                <div
+                  role="group"
+                  aria-label="Agent voice"
+                  className="flex h-8 items-center overflow-hidden rounded-none border border-zinc-700 bg-transparent"
+                >
+                  <span className="flex h-full items-center bg-zinc-700 px-2.5 text-zinc-200" aria-hidden="true">
+                    <Bot className="h-4 w-4 shrink-0" />
+                  </span>
+                  <div className="h-full w-px shrink-0 bg-zinc-700" aria-hidden="true" />
+                  <button
+                    type="button"
+                    onClick={onTtsToggle}
+                    disabled={disabled}
+                    className={`flex h-full items-center px-2.5 transition-colors disabled:opacity-30 ${
+                      isTtsEnabled ? "bg-white text-zinc-900 hover:bg-zinc-100" : "bg-transparent text-zinc-300 hover:bg-zinc-700 hover:text-white"
+                    }`}
+                    aria-label={isTtsEnabled ? "Disable agent voice" : "Enable agent voice"}
+                    aria-pressed={isTtsEnabled}
+                    title={isTtsEnabled ? "Audio ON — replies include audio" : "Audio OFF — players locked"}
+                  >
+                    {isTtsEnabled ? <Volume2 className="h-3.5 w-3.5 shrink-0" /> : <VolumeX className="h-3.5 w-3.5 shrink-0" />}
+                  </button>
+                  {isTtsEnabled && (
+                    <>
+                      <div className="h-full w-px shrink-0 bg-zinc-700" aria-hidden="true" />
+                      <button
+                        type="button"
+                        onClick={onVoiceOpen}
+                        disabled={disabled}
+                        className="flex h-full items-center gap-1 px-2.5 text-xs text-zinc-300 hover:bg-zinc-700 hover:text-white disabled:opacity-30"
+                        aria-label="Voice settings"
+                        title={voiceFull}
+                      >
+                        <Mic className="h-3.5 w-3.5 shrink-0" />
+                        <span className="max-w-[80px] truncate">{voiceLabel}</span>
+                      </button>
+                    </>
+                  )}
+                </div>
 
                 {/* Submenu — Documents+Images together, Folder separate */}
                 {menuOpen && (
@@ -546,7 +559,7 @@ export default function ChatInput({
                     type="button"
                     onClick={() => setModelMenuOpen((o) => !o)}
                     disabled={disabled}
-                    className="flex h-8 max-w-[160px] items-center gap-1 bg-transparent px-2 text-xs text-zinc-400 hover:text-zinc-200 disabled:opacity-30"
+                    className="flex h-8 max-w-[160px] items-center gap-1 border border-zinc-700 bg-transparent px-2 text-xs text-zinc-400 hover:bg-zinc-700 hover:text-white disabled:opacity-30"
                     aria-label="Select model"
                     aria-expanded={modelMenuOpen}
                     aria-haspopup="listbox"
@@ -589,7 +602,7 @@ export default function ChatInput({
                   type="button"
                   onClick={handleSend}
                   disabled={!canSend}
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-zinc-900 disabled:cursor-not-allowed disabled:opacity-40 hover:bg-zinc-100"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-none bg-transparent text-zinc-300 hover:bg-zinc-700 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
                   aria-label="Send message"
                   title="Send (Enter)"
                 >
