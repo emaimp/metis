@@ -4,6 +4,20 @@ export interface VoiceCategory {
   attributes: string[];
 }
 
+// Style only applies with moderate pitch — drop it otherwise so the
+// backend never receives an ineffective combination.
+export function buildVoiceInstruction(selections: Record<string, string>): string {
+  const pitch = selections["pitch"];
+  const styleAllowed = !!pitch && pitch.toLowerCase() === "moderate pitch";
+  const parts: string[] = [];
+  for (const [id, value] of Object.entries(selections)) {
+    if (!value) continue;
+    if (id === "style" && !styleAllowed) continue;
+    parts.push(value);
+  }
+  return parts.join(", ");
+}
+
 // Resolve API base URL from env, fallback to local FastAPI
 export function getApiUrl(): string {
   const url = import.meta.env.VITE_API_URL as string | undefined;

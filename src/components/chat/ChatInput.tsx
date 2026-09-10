@@ -20,7 +20,6 @@ interface Props {
   onTtsToggle?: () => void;
   voiceLabel?: string;
   voiceFull?: string;
-  voiceFeedback?: string | null;
   onVoiceOpen?: () => void;
 }
 
@@ -38,7 +37,6 @@ export default function ChatInput({
   onTtsToggle,
   voiceLabel = "default",
   voiceFull = "default",
-  voiceFeedback = null,
   onVoiceOpen,
 }: Props) {
   const [value, setValue] = useState("");
@@ -445,15 +443,12 @@ export default function ChatInput({
                 onClick={onVoiceOpen}
                 className="flex items-center gap-1.5 rounded-full border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-400 shadow-md hover:bg-zinc-800 hover:text-zinc-200"
                 aria-label="Voice"
-                title={voiceFeedback ?? voiceFull}
+                title={voiceFull}
               >
                 <Mic className="h-3 w-3" />
                 <span className="max-w-[80px] truncate">{voiceLabel}</span>
               </button>
             </div>
-            {voiceFeedback && (
-              <span className="absolute -top-3 right-2 hidden text-[10px] text-amber-400 sm:inline">{voiceFeedback}</span>
-            )}
             {/* Text input — isolated full width on top */}
             <div className="relative flex-1">
               {/* Highlight backdrop — shows same text with pink @ */}

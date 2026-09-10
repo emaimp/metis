@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { BulkRenameItem, ChatMeta, Message, ServerMessage } from "../../types/chat";
-import { getModels, getVoices } from "../../services/chat";
+import { buildVoiceInstruction, getModels, getVoices } from "../../services/chat";
 import type { VoiceCategory } from "../../services/chat";
 import { createChat, deleteMessageAudio, getAttachmentUrl, getAudioUrl, getChat, requestMessageAudio, sendChatMessage } from "../../services/chats";
 import VoiceDialog from "./VoiceDialog";
@@ -83,7 +83,6 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
   const [voices, setVoices] = useState<VoiceCategory[]>([]);
   const [voiceSelections, setVoiceSelections] = useState<Record<string, string>>({});
   const [voiceOpen, setVoiceOpen] = useState(false);
-  const [voiceFeedback, setVoiceFeedback] = useState<string | null>(null);
   const [audioCache, setAudioCache] = useState<Record<string, string>>({});
   const [audioLoadingId, setAudioLoadingId] = useState<string | null>(null);
   const cachedUrlsRef = useRef<Set<string>>(new Set());
@@ -265,7 +264,7 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
       const viewChatId = chatId;
 
       const isFreeChat = !isRename && !isCategorize;
-      const voice = Object.values(voiceSelections).join(", ");
+      const voice = buildVoiceInstruction(voiceSelections);
       const result = await sendChatMessage({
         chatId,
         message: text,
@@ -843,7 +842,7 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
     if (!msg.serverChatId) return;
     setAudioLoadingId(msg.id);
     try {
-      const voice = Object.values(voiceSelections).join(", ");
+      const voice = buildVoiceInstruction(voiceSelections);
       const result = await requestMessageAudio(msg.serverChatId, msg.id, voice || undefined);
       const url = base64ToUrl(result.audio_base64, result.mime_type);
       if (!url) throw new Error("Unexpected server response");
@@ -890,7 +889,7 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
           return next;
         });
       }
-      const voice = Object.values(voiceSelections).join(", ");
+      const voice = buildVoiceInstruction(voiceSelections);
       const result = await requestMessageAudio(msg.serverChatId, msg.id, voice || undefined);
       const url = base64ToUrl(result.audio_base64, result.mime_type);
       if (!url) throw new Error("Unexpected server response");
@@ -948,8 +947,7 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
         isTtsEnabled={isTtsEnabled}
         onTtsToggle={() => setIsTtsEnabled((v) => !v)}
         voiceLabel={voiceSelections["gender"] ?? "default"}
-        voiceFull={Object.values(voiceSelections).join(", ") || "default"}
-        voiceFeedback={voiceFeedback}
+        voiceFull={buildVoiceInstruction(voiceSelections) || "default"}
         onVoiceOpen={() => setVoiceOpen(true)}
       />
       <VoiceDialog
@@ -963,14 +961,10 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
               else next[id] = val;
               return next;
             });
-            setVoiceFeedback("Voice applies to the next audio");
-            setTimeout(() => setVoiceFeedback(null), 5000);
           }}
           onClose={() => setVoiceOpen(false)}
           onClearAll={() => {
             setVoiceSelections({});
-            setVoiceFeedback("Voice applies to the next audio");
-            setTimeout(() => setVoiceFeedback(null), 5000);
           }}
       />
     </div>

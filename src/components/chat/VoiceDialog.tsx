@@ -12,6 +12,10 @@ interface Props {
 }
 
 export default function VoiceDialog({ open, categories, selections, onChange, onClose, onClearAll }: Props) {
+  const pitchSelection = selections["pitch"] ?? null;
+  const styleCategoryId = categories.find((c) => c.id === "style")?.id ?? "style";
+  const styleEnabled = pitchSelection?.toLowerCase() === "moderate pitch";
+
   useEffect(() => {
     if (!open) return;
     const handler = (e: KeyboardEvent) => {
@@ -21,9 +25,15 @@ export default function VoiceDialog({ open, categories, selections, onChange, on
     return () => document.removeEventListener("keydown", handler);
   }, [open, onClose]);
 
-  if (!open) return null;
+  // Style only applies with moderate pitch — drop a stale style selection.
+  useEffect(() => {
+    if (open && !styleEnabled && selections[styleCategoryId]) {
+      onChange(styleCategoryId, null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, pitchSelection]);
 
-  const preview = Object.values(selections).join(", ");
+  if (!open) return null;
 
   return (
     <div
@@ -53,43 +63,43 @@ export default function VoiceDialog({ open, categories, selections, onChange, on
             <p className="text-sm text-zinc-500">No voices available — backend unreachable</p>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2">
-              {categories.map((cat) => (
-                <div key={cat.id} className="rounded border border-zinc-800 bg-zinc-950 p-3">
+              {categories.map((cat) => {
+                const locked = cat.id === styleCategoryId && !styleEnabled;
+                return (
+                <div key={cat.id} className={`rounded border border-zinc-800 bg-zinc-950 p-3 ${locked ? "opacity-70" : ""}`}>
                   <div className="mb-2 flex items-center justify-between">
-                    <p className="text-xs font-medium text-zinc-200">{cat.label}</p>
-                    {selections[cat.id] && (
+                    <p className="text-sm font-medium text-zinc-200">{cat.label}</p>
+                    {selections[cat.id] && !locked && (
                       <button
                         type="button"
                         onClick={() => onChange(cat.id, null)}
-                        className="text-[11px] text-zinc-500 hover:text-zinc-300"
+                        className="text-xs text-zinc-500 hover:text-zinc-300"
                       >
                         Clear
                       </button>
                     )}
                   </div>
-                  <div className="flex flex-col gap-1.5">
+                  <div className="flex flex-col gap-2">
                     {cat.attributes.map((attr) => (
-                      <label key={attr} className="flex cursor-pointer items-center gap-2 text-xs">
+                      <label key={attr} className={`flex items-center gap-2 text-sm ${locked ? "cursor-not-allowed" : "cursor-pointer"}`}>
                         <input
                           type="radio"
                           name={`voice-${cat.id}`}
                           checked={selections[cat.id] === attr}
                           onChange={() => onChange(cat.id, attr)}
-                          className="h-3 w-3 accent-white"
+                          disabled={locked}
+                          className="h-3 w-3 shrink-0 cursor-pointer appearance-none rounded-none border border-zinc-500 bg-transparent checked:border-white checked:bg-white disabled:cursor-not-allowed disabled:opacity-40"
                         />
-                        <span className={selections[cat.id] === attr ? "text-white" : "text-zinc-400"}>{attr}</span>
+                        <span className={`capitalize ${selections[cat.id] === attr ? "text-white" : "text-zinc-400"}`}>
+                          {attr}
+                          {locked && <span className="ml-1 text-zinc-500">(Requires moderate pitch)</span>}
+                        </span>
                       </label>
                     ))}
                   </div>
                 </div>
-              ))}
-            </div>
-          )}
-
-          {preview && (
-            <div className="mt-4 rounded border border-zinc-800 bg-zinc-950 px-3 py-2">
-              <p className="text-[11px] text-zinc-500">Preview voice</p>
-              <p className="text-xs text-zinc-200">{preview}</p>
+                );
+              })}
             </div>
           )}
         </div>
