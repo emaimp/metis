@@ -3,6 +3,7 @@ import type { BulkRenameItem, ChatMeta, Message, ServerMessage } from "../../typ
 import { buildVoiceInstruction, getModels, getVoices } from "../../services/chat";
 import type { VoiceCategory } from "../../services/chat";
 import { createChat, deleteMessageAudio, getAttachmentUrl, getAudioUrl, getChat, requestMessageAudio, sendChatMessage } from "../../services/chats";
+import { listVoiceProfiles, type VoiceProfile } from "../../services/voiceProfiles";
 import VoiceDialog from "./VoiceDialog";
 import {
   categorizeFile,
@@ -83,6 +84,8 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
   const [audioPlayingId, setAudioPlayingId] = useState<string | null>(null);
   const [voices, setVoices] = useState<VoiceCategory[]>([]);
   const [voiceSelections, setVoiceSelections] = useState<Record<string, string>>({});
+  const [voiceProfiles, setVoiceProfiles] = useState<VoiceProfile[]>([]);
+  const [selectedProfileId, setSelectedProfileId] = useState<string | null>(null);
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [audioCache, setAudioCache] = useState<Record<string, string>>({});
   const [audioLoadingId, setAudioLoadingId] = useState<string | null>(null);
@@ -132,10 +135,40 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
       .catch(() => {
         if (!cancelled) setVoices([]);
       });
+    listVoiceProfiles()
+      .then((profiles) => {
+        if (!cancelled) setVoiceProfiles(profiles);
+      })
+      .catch(() => {
+        if (!cancelled) setVoiceProfiles([]);
+      });
     return () => {
       cancelled = true;
     };
   }, []);
+
+  const activeProfile = voiceProfiles.find((p) => p.id === selectedProfileId) ?? null;
+
+  // Design attributes and cloned profiles are mutually exclusive.
+  const handleDesignChange = (categoryId: string, value: string | null) => {
+    setVoiceSelections((prev) => {
+      const next = { ...prev };
+      if (value === null) delete next[categoryId];
+      else next[categoryId] = value;
+      return next;
+    });
+    if (value !== null) setSelectedProfileId(null);
+  };
+
+  const handleProfileSelect = (id: string | null) => {
+    setSelectedProfileId(id);
+    if (id !== null) setVoiceSelections({});
+  };
+
+  const handleProfilesChanged = (profiles: VoiceProfile[], selectedId: string | null) => {
+    setVoiceProfiles(profiles);
+    setSelectedProfileId(selectedId);
+  };
 
   // Load active chat history; clears when no chat is selected
   useEffect(() => {
@@ -267,6 +300,7 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
 
       const isFreeChat = !isRename && !isCategorize;
       const voice = buildVoiceInstruction(voiceSelections);
+      const profileId = isTtsEnabled && isFreeChat ? selectedProfileId : null;
       const result = await sendChatMessage({
         chatId,
         message: text,
@@ -274,7 +308,8 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
         image: fileKind === "image" ? file : null,
         model: selectedModel || undefined,
         tts: isTtsEnabled && isFreeChat ? true : undefined,
-        voice: isTtsEnabled && isFreeChat && voice ? voice : undefined,
+        voice: profileId || !voice ? undefined : voice,
+        voiceProfileId: profileId ?? undefined,
         existingFiles,
         existingCategories,
       });
@@ -845,7 +880,12 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
     setAudioLoadingId(msg.id);
     try {
       const voice = buildVoiceInstruction(voiceSelections);
-      const result = await requestMessageAudio(msg.serverChatId, msg.id, voice || undefined);
+      const result = await requestMessageAudio(
+        msg.serverChatId,
+        msg.id,
+        selectedProfileId ? undefined : voice || undefined,
+        selectedProfileId ?? undefined
+      );
       const url = base64ToUrl(result.audio_base64, result.mime_type);
       if (!url) throw new Error("Unexpected server response");
       cacheAudioUrl(msg.id, url);
@@ -892,7 +932,12 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
         });
       }
       const voice = buildVoiceInstruction(voiceSelections);
-      const result = await requestMessageAudio(msg.serverChatId, msg.id, voice || undefined);
+      const result = await requestMessageAudio(
+        msg.serverChatId,
+        msg.id,
+        selectedProfileId ? undefined : voice || undefined,
+        selectedProfileId ?? undefined
+      );
       const url = base64ToUrl(result.audio_base64, result.mime_type);
       if (!url) throw new Error("Unexpected server response");
       cacheAudioUrl(msg.id, url);
@@ -949,25 +994,23 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
         onModelChange={setSelectedModel}
         isTtsEnabled={isTtsEnabled}
         onTtsToggle={() => setIsTtsEnabled((v) => !v)}
-        voiceLabel={voiceSelections["gender"] ?? "default"}
-        voiceFull={buildVoiceInstruction(voiceSelections) || "default"}
+        voiceLabel={activeProfile?.name ?? voiceSelections["gender"] ?? "default"}
+        voiceFull={activeProfile ? `Cloned voice: ${activeProfile.name}` : buildVoiceInstruction(voiceSelections) || "default"}
         onVoiceOpen={() => setVoiceOpen(true)}
       />
       <VoiceDialog
         open={voiceOpen}
         categories={voices}
         selections={voiceSelections}
-          onChange={(id, val) => {
-            setVoiceSelections((prev) => {
-              const next = { ...prev };
-              if (val === null) delete next[id];
-              else next[id] = val;
-              return next;
-            });
-          }}
+          onChange={(id, val) => handleDesignChange(id, val)}
+          profiles={voiceProfiles}
+          selectedProfileId={selectedProfileId}
+          onProfileSelect={(id) => handleProfileSelect(id)}
+          onProfilesChanged={(profiles, selectedId) => handleProfilesChanged(profiles, selectedId)}
           onClose={() => setVoiceOpen(false)}
           onClearAll={() => {
             setVoiceSelections({});
+            setSelectedProfileId(null);
           }}
       />
     </div>

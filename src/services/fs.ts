@@ -100,6 +100,37 @@ export async function fileFromPath(path: string): Promise<File> {
   return new File([blob], name, { type: mime });
 }
 
+// Pick a voice reference via native Tauri dialog — returns path and File-like info
+export async function pickWavViaDialog(): Promise<{ path: string; name: string; dir: string } | null> {
+  const selected = await open({
+    multiple: false,
+    filters: [
+      {
+        name: "Audio",
+        extensions: ["wav", "mp3"],
+      },
+    ],
+  });
+
+  if (!selected || typeof selected !== "string") return null;
+
+  const path = selected as string;
+  const name = path.split(/[/\\]/).pop() ?? path;
+  const dir = path.slice(0, path.length - name.length).replace(/[/\\]$/, "");
+
+  return { path, name, dir };
+}
+
+// Read a voice reference (.wav/.mp3) from disk via path and create a File object for FormData
+export async function wavFileFromPath(path: string): Promise<File> {
+  const bytes = await readFile(path);
+  const name = path.split(/[/\\]/).pop() ?? "reference.wav";
+  const ext = name.split(".").pop()?.toLowerCase() ?? "";
+  const mime = ext === "mp3" ? "audio/mpeg" : "audio/wav";
+  const blob = new Blob([bytes as unknown as BlobPart], { type: mime });
+  return new File([blob], name, { type: mime });
+}
+
 // Get existing files CSV for the LLM (automatic per directory + extension)
 // Uses the Rust command get_existing_files
 export async function getExistingFilesCsv(dir: string, extension: string): Promise<string> {

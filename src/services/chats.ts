@@ -111,6 +111,7 @@ export interface SendChatMessageOptions {
   model?: string;
   tts?: boolean;
   voice?: string;
+  voiceProfileId?: string;
   existingFiles?: string;
   existingCategories?: string;
 }
@@ -127,12 +128,16 @@ export async function sendChatMessage(
     model,
     tts,
     voice,
+    voiceProfileId,
     existingFiles,
     existingCategories,
   } = options;
 
   if (!chatId) throw new Error("chatId is required");
   if (!message || !message.trim()) throw new Error("Message cannot be empty");
+  if (voice && voiceProfileId) {
+    throw new Error("voice and voice_profile_id are mutually exclusive");
+  }
   if (document && image) {
     throw new Error("You can only attach one file at a time (document or image)");
   }
@@ -146,6 +151,7 @@ export async function sendChatMessage(
   if (model) formData.append("model", model);
   if (tts) formData.append("tts", "true");
   if (tts && voice) formData.append("voice", voice);
+  if (tts && voiceProfileId) formData.append("voice_profile_id", voiceProfileId);
   if (existingFiles) formData.append("existing_files", existingFiles);
   if (existingCategories)
     formData.append("existing_categories", existingCategories);
@@ -189,13 +195,21 @@ export function getAudioUrl(chatId: string, audioId: string): string {
   return `${getApiUrl()}/chats/${encodeURIComponent(chatId)}/audios/${encodeURIComponent(audioId)}`;
 }
 
-// POST /chats/{id}/messages/{msg_id}/audio — idempotent, optional ?voice=
+// POST /chats/{id}/messages/{msg_id}/audio — idempotent, optional ?voice= or ?voice_profile_id= (exclusive)
 export async function requestMessageAudio(
   chatId: string,
   messageId: string,
-  voice?: string
+  voice?: string,
+  voiceProfileId?: string
 ): Promise<MessageAudioResult> {
-  const params = voice ? `?voice=${encodeURIComponent(voice)}` : "";
+  if (voice && voiceProfileId) {
+    throw new Error("voice and voice_profile_id are mutually exclusive");
+  }
+  const params = voiceProfileId
+    ? `?voice_profile_id=${encodeURIComponent(voiceProfileId)}`
+    : voice
+      ? `?voice=${encodeURIComponent(voice)}`
+      : "";
   const res = await fetch(
     `${getApiUrl()}/chats/${encodeURIComponent(chatId)}/messages/${encodeURIComponent(messageId)}/audio${params}`,
     { method: "POST" }
