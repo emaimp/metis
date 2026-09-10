@@ -93,11 +93,13 @@ export default function MessagePlayer({
   if (disabled) {
     return (
       <div
-        className="flex w-64 max-w-full items-center gap-2 rounded-lg border border-zinc-700/60 bg-zinc-900/60 px-2.5 py-1.5 opacity-50"
+        className="flex w-64 max-w-full items-center gap-2 rounded-none border border-zinc-700/60 bg-zinc-900/60 px-2 py-1.5 opacity-50"
         title={disabledReason ?? "Turn on Audio to listen"}
         aria-disabled="true"
       >
-        <Lock className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+        <span className="flex h-6 w-6 shrink-0 items-center justify-center">
+          <Lock className="h-3.5 w-3.5 text-zinc-500" />
+        </span>
         <span className="text-[11px] text-zinc-500">Audio locked</span>
         <audio ref={audioRef} preload="none" className="hidden" />
       </div>
@@ -111,7 +113,7 @@ export default function MessagePlayer({
           type="button"
           onClick={onGenerate}
           disabled={loading}
-          className="flex w-full items-center gap-1.5 rounded-lg border border-zinc-700/60 bg-zinc-900/60 px-2.5 py-1.5 text-[11px] text-zinc-300 hover:bg-zinc-700 hover:text-white disabled:cursor-wait disabled:opacity-60"
+          className="flex w-full items-center gap-1.5 rounded-none border border-zinc-700/60 bg-zinc-900/60 px-2.5 py-1.5 text-[11px] text-zinc-300 hover:bg-zinc-700 hover:text-white disabled:cursor-wait disabled:opacity-60"
           aria-label="Generate audio"
           title="Generate audio"
         >
@@ -127,7 +129,7 @@ export default function MessagePlayer({
   const playDisabled = loading || !canPlay;
 
   return (
-    <div className="flex w-64 max-w-full items-center gap-2 rounded-lg border border-zinc-700/60 bg-zinc-900/60 px-2 py-1.5">
+    <div className="flex w-64 max-w-full items-center gap-2 rounded-none border border-zinc-700/60 bg-zinc-900/60 px-2 py-1.5">
       <button
         type="button"
         onClick={() => (isPlaying ? onPauseRequest() : onPlayRequest())}
