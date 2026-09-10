@@ -10,6 +10,7 @@ import BulkCategorizePreview from "./BulkCategorizePreview";
 interface Props {
   messages: Message[];
   isLoading?: boolean;
+  historyLoading?: boolean;
   renamingId?: string | null;
   audioCache?: Record<string, string>;
   audioLoadingId?: string | null;
@@ -29,6 +30,24 @@ interface Props {
   onBulkCancel?: (id: string) => void;
 }
 
+// Neutral placeholders while a different chat history loads
+function HistorySkeleton() {
+  return (
+    <div className="flex-1 overflow-y-auto bg-zinc-950" aria-label="Loading chat">
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-6 sm:px-6">
+        <div className="flex w-full justify-end">
+          <div className="h-10 w-2/5 animate-pulse rounded-2xl rounded-br-none bg-zinc-900" />
+        </div>
+        <div className="flex w-full justify-start">
+          <div className="h-16 w-3/5 animate-pulse rounded-2xl rounded-bl-none bg-zinc-900" />
+        </div>
+        <div className="flex w-full justify-end">
+          <div className="h-10 w-1/3 animate-pulse rounded-2xl rounded-br-none bg-zinc-900" />
+        </div>
+      </div>
+    </div>
+  );
+}
 // Animated typing indicator while waiting for the assistant
 function TypingIndicator() {
   return (
@@ -52,6 +71,7 @@ function TypingIndicator() {
 export default function ChatMessages({
   messages,
   isLoading,
+  historyLoading,
   renamingId,
   audioCache,
   audioLoadingId,
@@ -71,11 +91,30 @@ export default function ChatMessages({
   onBulkCancel,
 }: Props) {
   const bottomRef = useRef<HTMLDivElement>(null);
+  const lastMessagesChangeRef = useRef(0);
+
+  const scrollToBottom = (behavior: ScrollBehavior) => {
+    bottomRef.current?.scrollIntoView({ behavior, block: "end" });
+  };
 
   // Auto-scroll to the latest message
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, isLoading]);
+    if (historyLoading) return;
+    lastMessagesChangeRef.current = Date.now();
+    scrollToBottom("smooth");
+  }, [messages, isLoading, historyLoading]);
+
+  // Images expand the layout after loading — re-run the animation toward the real bottom
+  const handleImagesLoaded = () => {
+    if (historyLoading) return;
+    if (Date.now() - lastMessagesChangeRef.current > 1500) return;
+    scrollToBottom("smooth");
+  };
+
+  // Switching chats shows neutral skeletons — typing is only for real generation
+  if (historyLoading) {
+    return <HistorySkeleton />;
+  }
 
   // Centered welcome invite — disappears once chatting starts
   if (messages.length === 0 && !isLoading) {
@@ -83,7 +122,7 @@ export default function ChatMessages({
   }
 
   return (
-    <div className="flex-1 overflow-y-auto bg-zinc-950">
+    <div className="flex-1 overflow-y-auto bg-zinc-950" onLoadCapture={handleImagesLoaded}>
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-6 sm:px-6">
         {messages.map((m) => (
           <div key={m.id} className="flex flex-col gap-2">

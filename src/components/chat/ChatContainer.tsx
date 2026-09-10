@@ -75,6 +75,7 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
   // Start empty — welcome placeholder is shown until the first message is sent
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(false);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [models, setModels] = useState<string[]>([]);
   const [selectedModel, setSelectedModel] = useState("");
@@ -147,7 +148,8 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
       return;
     }
     let cancelled = false;
-    setLoading(true);
+    setMessages([]);
+    setHistoryLoading(true);
     getChat(activeChatId)
       .then((detail) => {
         if (cancelled) return;
@@ -167,7 +169,7 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
         ]);
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) setHistoryLoading(false);
       });
     return () => {
       cancelled = true;
@@ -919,6 +921,7 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
       <ChatMessages
         messages={messages}
         isLoading={isLoading}
+        historyLoading={historyLoading}
         renamingId={renamingId}
         audioCache={audioCache}
         audioLoadingId={audioLoadingId}
