@@ -11,7 +11,7 @@ import {
   getExistingFilesCsv,
   renameFile,
 } from "../../services/fs";
-import ChatInput from "./ChatInput";
+import { ChatInput } from "../input";
 import ChatMessages from "./ChatMessages";
 
 // Helper to format current time as HH:MM
