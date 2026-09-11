@@ -114,6 +114,51 @@ export async function renameVoiceProfile(id: string, name: string): Promise<Voic
   throw new Error("Unexpected server response");
 }
 
+// PUT /voices/profiles/{id}/image — replace avatar
+export async function updateVoiceProfileImage(id: string, image: File): Promise<VoiceProfile> {
+  const ext = getExtension(image.name);
+  if (!IMAGE_EXTS.includes(ext)) {
+    throw new Error(`Unsupported image extension '${ext}'. Allowed: ${IMAGE_EXTS.join(", ")}`);
+  }
+  if (image.size > MAX_VOICE_BYTES) {
+    throw new Error(`Image '${image.name}' exceeds ${MAX_VOICE_BYTES / (1024 * 1024)} MB limit`);
+  }
+  const formData = new FormData();
+  formData.append("image", image);
+  const res = await fetch(`${getApiUrl()}/voices/profiles/${encodeURIComponent(id)}/image`, {
+    method: "PUT",
+    body: formData,
+  });
+  const data = await parseJson(res);
+  if (!res.ok) throwDetail(data, res);
+  if (typeof data.id === "string") return data as unknown as VoiceProfile;
+  // Some backends return {profile: {...}}
+  if (data.profile && typeof (data.profile as Record<string, unknown>).id === "string") {
+    return data.profile as unknown as VoiceProfile;
+  }
+  throw new Error("Unexpected server response");
+}
+
+// DELETE /voices/profiles/{id}/image — remove avatar (falls back to initials)
+export async function deleteVoiceProfileImage(id: string): Promise<VoiceProfile> {
+  const res = await fetch(`${getApiUrl()}/voices/profiles/${encodeURIComponent(id)}/image`, {
+    method: "DELETE",
+  });
+  const data = await parseJson(res);
+  if (!res.ok) throwDetail(data, res);
+  if (typeof data.id === "string") return data as unknown as VoiceProfile;
+  if (data.profile && typeof (data.profile as Record<string, unknown>).id === "string") {
+    return data.profile as unknown as VoiceProfile;
+  }
+  // Some backends return {detail: "Image deleted"} — caller will refresh list
+  if (typeof data.detail === "string") {
+    const fresh = await fetch(`${getApiUrl()}/voices/profiles/${encodeURIComponent(id)}`);
+    const detail = await parseJson(fresh);
+    if (fresh.ok && typeof detail.id === "string") return detail as unknown as VoiceProfile;
+  }
+  throw new Error("Unexpected server response");
+}
+
 // DELETE /voices/profiles/{id} — audios already generated are kept
 export async function deleteVoiceProfile(id: string): Promise<void> {
   const res = await fetch(`${getApiUrl()}/voices/profiles/${encodeURIComponent(id)}`, {

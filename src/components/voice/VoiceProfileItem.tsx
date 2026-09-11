@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Check, Pause, Pencil, Play, Trash2, X } from "lucide-react";
+import { Pause, Pencil, Play, Trash2 } from "lucide-react";
 import { deleteVoiceProfile, getProfileImageUrl, renameVoiceProfile, type VoiceProfile } from "../../services/voiceProfiles";
 import { formatDuration, initials, sortProfiles } from "./voiceUtils";
+import VoiceProfileEditor from "./VoiceProfileEditor";
 
 interface Props {
   profile: VoiceProfile;
@@ -82,38 +83,20 @@ export default function VoiceProfileItem({
       }`}
     >
       {editing ? (
-        <div className="flex items-center gap-1">
-          <input
-            autoFocus
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") void submitRename();
-              if (e.key === "Escape") setEditing(false);
-            }}
-            maxLength={100}
-            disabled={busy}
-            className="min-w-0 flex-1 rounded-none border border-zinc-700 bg-zinc-900 px-2 py-1 text-sm text-white focus:outline-none"
-            aria-label="Voice name"
-          />
-          <button
-            type="button"
-            onClick={() => void submitRename()}
-            disabled={busy || !draft.trim()}
-            className="rounded-none p-1 text-emerald-400 hover:bg-zinc-800 disabled:opacity-30"
-            aria-label="Confirm rename"
-          >
-            <Check className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setEditing(false)}
-            className="rounded-none p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
-            aria-label="Cancel rename"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+        <VoiceProfileEditor
+          profile={profile}
+          draft={draft}
+          onDraftChange={setDraft}
+          busy={busy}
+          onSubmit={() => void submitRename()}
+          onCancel={() => setEditing(false)}
+          profiles={profiles}
+          selectedProfileId={selectedProfileId}
+          onProfilesChanged={onProfilesChanged}
+          onActionError={onActionError}
+          imgFailed={imgFailed}
+          onImgFailed={onImgFailed}
+        />
       ) : confirming ? (
         <div className="flex items-center justify-between gap-1">
           <span className="truncate text-xs text-red-300">Delete “{profile.name}”?</span>
@@ -136,7 +119,7 @@ export default function VoiceProfileItem({
           </div>
         </div>
       ) : (
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3">
           <label className="flex cursor-pointer items-center">
             <input
               type="radio"
@@ -151,22 +134,24 @@ export default function VoiceProfileItem({
             <img
               src={getProfileImageUrl(profile.id)}
               alt={profile.name}
-              className="h-10 w-10 shrink-0 rounded-full object-cover"
+              className="h-10 w-10 shrink-0 rounded-full border border-zinc-700 object-cover"
               loading="lazy"
               onError={() => onImgFailed(profile.id)}
             />
           ) : (
             <span
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-zinc-700 text-xs font-semibold text-white"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-zinc-700 bg-zinc-700 text-xs font-semibold text-white"
               aria-hidden="true"
             >
               {initials(profile.name)}
             </span>
           )}
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm text-zinc-200">{profile.name}</p>
-            {duration && <p className="text-[11px] tabular-nums text-zinc-500">{duration}</p>}
+          <div className="min-w-0 flex-1 rounded-none border border-transparent px-2 py-1">
+            <p className="truncate text-sm leading-5 text-zinc-200">{profile.name}</p>
           </div>
+          {duration && (
+            <span className="shrink-0 text-[11px] tabular-nums text-zinc-500">{duration}</span>
+          )}
           <button
             type="button"
             onClick={() => onPreviewToggle(profile.id)}
