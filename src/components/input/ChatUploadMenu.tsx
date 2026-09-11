@@ -37,13 +37,13 @@ export default function ChatUploadMenu({
       {menuOpen && (
         <div
           role="menu"
-          className="absolute bottom-full left-0 mb-2 w-64 rounded-xl border border-zinc-800 bg-zinc-900 p-1.5 shadow-xl"
+          className="absolute bottom-full left-0 mb-2 w-64 rounded-none border border-zinc-800 bg-zinc-900 p-1.5 shadow-xl"
         >
           <button
             type="button"
             role="menuitem"
             onClick={onPickDocument}
-            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-zinc-200 hover:bg-zinc-800"
+            className="flex w-full items-center gap-2.5 rounded-none px-3 py-2 text-left text-sm text-zinc-200 hover:bg-zinc-800"
           >
             <FileText className="h-4 w-4" />
             Document
@@ -52,7 +52,7 @@ export default function ChatUploadMenu({
             type="button"
             role="menuitem"
             onClick={onPickImage}
-            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-zinc-200 hover:bg-zinc-800"
+            className="flex w-full items-center gap-2.5 rounded-none px-3 py-2 text-left text-sm text-zinc-200 hover:bg-zinc-800"
           >
             <ImageIcon className="h-4 w-4" />
             Image
@@ -62,7 +62,7 @@ export default function ChatUploadMenu({
             type="button"
             role="menuitem"
             onClick={onPickFolder}
-            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-zinc-200 hover:bg-zinc-800"
+            className="flex w-full items-center gap-2.5 rounded-none px-3 py-2 text-left text-sm text-zinc-200 hover:bg-zinc-800"
           >
             <FolderOpen className="h-4 w-4" />
             <span>

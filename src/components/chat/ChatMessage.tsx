@@ -113,10 +113,10 @@ export default function ChatMessage({
 
           {/* Bubble */}
           <div
-            className={`rounded-2xl px-4 py-2.5 text-sm leading-relaxed shadow-sm ${
+            className={`px-4 py-2.5 text-sm leading-relaxed shadow-sm ${
               isUser
-                ? "rounded-br-none bg-white text-zinc-900"
-                : "rounded-bl-none bg-zinc-800 text-zinc-100 border border-zinc-700/50"
+                ? "rounded-lg rounded-br-none bg-white text-zinc-900"
+                : "rounded-lg rounded-bl-none bg-zinc-800 text-zinc-100 border border-zinc-700/50"
             } ${message.status === "sending" ? "opacity-70" : ""}`}
           >
             {/* Attachments — local preview while sending, server URL once persisted */}
@@ -131,7 +131,7 @@ export default function ChatMessage({
                         <button
                           type="button"
                           onClick={() => setFullscreen(imgSrc)}
-                          className="block overflow-hidden rounded-lg border border-zinc-200 focus:outline-none"
+                          className="block overflow-hidden rounded-none border border-zinc-200 focus:outline-none"
                           aria-label={`View ${a.name} fullscreen`}
                         >
                           <img
