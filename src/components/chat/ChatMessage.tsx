@@ -91,11 +91,11 @@ export default function ChatMessage({
   return (
     <>
       <div className={`flex w-full ${isUser ? "justify-end" : "justify-start"}`}>
-        <div className={`flex max-w-[75%] gap-3 ${isUser ? "flex-row-reverse" : "flex-row"}`}>
-          {/* Avatar — only for AI, shows selected voice */}
+        <div className={`flex gap-3 ${isUser ? "max-w-[75%] flex-row-reverse" : "w-full flex-row"}`}>
+          {/* Avatar — only for AI, shows selected voice — shifted left to align text with input border */}
           {!isUser && (
             <div
-              className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border border-zinc-700 bg-zinc-700"
+              className="flex h-12 w-12 shrink-0 -ml-8 items-center justify-center overflow-hidden rounded-full border border-zinc-700 bg-zinc-700 sm:-ml-10"
               aria-hidden
             >
               {avatarProfile && avatarProfile.has_image && !avatarFailed ? (
@@ -111,13 +111,13 @@ export default function ChatMessage({
             </div>
           )}
 
-          {/* Bubble */}
+          {/* User keeps bubble (now dark), assistant is full-width without bubble */}
           <div
-            className={`px-4 py-2.5 text-sm leading-relaxed shadow-sm ${
+            className={
               isUser
-                ? "rounded-lg rounded-br-none bg-white text-zinc-900"
-                : "rounded-lg rounded-bl-none bg-zinc-800 text-zinc-100 border border-zinc-700/50"
-            } ${message.status === "sending" ? "opacity-70" : ""}`}
+                ? `rounded-md rounded-br-none border border-zinc-700/50 bg-zinc-800 px-4 py-2.5 text-sm leading-relaxed text-zinc-100 shadow-sm ${message.status === "sending" ? "opacity-70" : ""}`
+                : `min-w-0 flex-1 py-1 text-sm leading-relaxed text-zinc-100 ${message.status === "sending" ? "opacity-70" : ""}`
+            }
           >
             {/* Attachments — local preview while sending, server URL once persisted */}
             {message.attachments && message.attachments.length > 0 && (
@@ -175,11 +175,7 @@ export default function ChatMessage({
                       </a>
                       )
                     ) : (
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] ${
-                          isUser ? "bg-zinc-100 text-zinc-700" : "bg-zinc-700 text-zinc-200"
-                        }`}
-                      >
+                      <span className="inline-flex items-center gap-1 rounded-full bg-zinc-700 px-2.5 py-1 text-[11px] text-zinc-200">
                         {a.type === "image" ? <ImageIcon className="h-4 w-4" /> : <FileText className="h-4 w-4" />} {a.name}
                       </span>
                     )}
@@ -195,9 +191,7 @@ export default function ChatMessage({
             )}
             <div className="mt-1 flex items-center gap-2">
               {message.timestamp && (
-                <span className={`text-[11px] ${isUser ? "text-zinc-500" : "text-zinc-400"}`}>
-                  {message.timestamp}
-                </span>
+                <span className="text-[11px] text-zinc-400">{message.timestamp}</span>
               )}
               {!isUser && message.durationMs !== undefined && (
                 <span className="text-[11px] text-zinc-500">

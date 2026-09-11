@@ -37,7 +37,7 @@ interface Props {
 function HistorySkeleton() {
   return (
     <div className="flex-1 overflow-y-auto bg-zinc-950" aria-label="Loading chat">
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-6 sm:px-6">
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-3 py-6 sm:px-4">
         <div className="flex w-full justify-end">
           <div className="h-10 w-2/5 animate-pulse rounded-2xl rounded-br-none bg-zinc-900" />
         </div>
@@ -55,8 +55,8 @@ function HistorySkeleton() {
 function TypingIndicator({ avatarProfile }: { avatarProfile?: VoiceProfile | null }) {
   return (
     <div className="flex w-full justify-start">
-      <div className="flex max-w-[75%] gap-3">
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border border-zinc-700 bg-zinc-700">
+      <div className="flex w-full gap-3">
+        <div className="flex h-12 w-12 shrink-0 -ml-8 items-center justify-center overflow-hidden rounded-full border border-zinc-700 bg-zinc-700 sm:-ml-10">
           {avatarProfile && avatarProfile.has_image ? (
             <img
               src={getProfileImageUrl(avatarProfile.id)}
@@ -134,8 +134,8 @@ export default function ChatMessages({
   }
 
   return (
-    <div className="flex-1 overflow-y-auto bg-zinc-950" onLoadCapture={handleImagesLoaded}>
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-6 sm:px-6">
+    <div className="flex-1 overflow-y-auto overflow-x-visible bg-zinc-950" onLoadCapture={handleImagesLoaded}>
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-3 py-6 sm:px-4">
         {messages.map((m) => (
           <div key={m.id} className="flex flex-col gap-2">
             <ChatMessage
