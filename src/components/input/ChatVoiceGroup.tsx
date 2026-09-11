@@ -1,4 +1,4 @@
-import { Bot, Mic, Volume2, VolumeX } from "lucide-react";
+import { Mic, Volume2, VolumeX } from "lucide-react";
 
 interface Props {
   disabled?: boolean;
@@ -23,10 +23,6 @@ export default function ChatVoiceGroup({
       aria-label="Agent voice"
       className="flex h-8 items-center overflow-hidden rounded-none border border-zinc-700 bg-transparent"
     >
-      <span className="flex h-full items-center bg-zinc-700 px-2.5 text-zinc-200" aria-hidden="true">
-        <Bot className="h-4 w-4 shrink-0" />
-      </span>
-      <div className="h-full w-px shrink-0 bg-zinc-700" aria-hidden="true" />
       <button
         type="button"
         onClick={onTtsToggle}
@@ -52,7 +48,7 @@ export default function ChatVoiceGroup({
             title={voiceFull}
           >
             <Mic className="h-3.5 w-3.5 shrink-0" />
-            <span className="max-w-[80px] truncate">{voiceLabel}</span>
+            <span className="max-w-[80px] truncate capitalize">{voiceLabel}</span>
           </button>
         </>
       )}

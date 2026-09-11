@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { Bot } from "lucide-react";
 import type { Message } from "../../types/chat";
 import ChatMessage from "./ChatMessage";
 import WelcomePlaceholder from "./WelcomePlaceholder";
@@ -6,6 +7,7 @@ import ToolRenameCard from "./ToolRenameCard";
 import ToolCategorizeCard from "./ToolCategorizeCard";
 import BulkRenamePreview from "./BulkRenamePreview";
 import BulkCategorizePreview from "./BulkCategorizePreview";
+import { getProfileImageUrl, type VoiceProfile } from "../../services/voiceProfiles";
 
 interface Props {
   messages: Message[];
@@ -16,6 +18,7 @@ interface Props {
   audioLoadingId?: string | null;
   audioPlayingId?: string | null;
   audioDisabled?: boolean;
+  avatarProfile?: VoiceProfile | null;
   onPlayRequest?: (message: Message) => void;
   onPauseRequest?: (message: Message) => void;
   onGenerateAudio?: (message: Message) => void;
@@ -49,12 +52,20 @@ function HistorySkeleton() {
   );
 }
 // Animated typing indicator while waiting for the assistant
-function TypingIndicator() {
+function TypingIndicator({ avatarProfile }: { avatarProfile?: VoiceProfile | null }) {
   return (
     <div className="flex w-full justify-start">
       <div className="flex max-w-[75%] gap-3">
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-zinc-700 bg-zinc-800 text-xs font-semibold text-zinc-100">
-          AI
+        <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border border-zinc-700 bg-zinc-700">
+          {avatarProfile && avatarProfile.has_image ? (
+            <img
+              src={getProfileImageUrl(avatarProfile.id)}
+              alt={avatarProfile.name}
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <Bot className="h-8 w-8 shrink-0 text-zinc-200" />
+          )}
         </div>
         <div className="rounded-2xl rounded-bl-md border border-zinc-700/50 bg-zinc-800 px-4 py-3">
           <div className="flex items-center gap-1.5">
@@ -77,6 +88,7 @@ export default function ChatMessages({
   audioLoadingId,
   audioPlayingId,
   audioDisabled,
+  avatarProfile,
   onPlayRequest,
   onPauseRequest,
   onGenerateAudio,
@@ -137,6 +149,7 @@ export default function ChatMessages({
               onGenerateAudio={onGenerateAudio}
               onRegenerateAudio={onRegenerateAudio}
               onAudioEnded={onAudioEnded}
+              avatarProfile={avatarProfile}
             />
             {/* Single rename card */}
             {m.toolMeta?.kind === "rename" && (
@@ -195,7 +208,7 @@ export default function ChatMessages({
             )}
           </div>
         ))}
-        {isLoading && <TypingIndicator />}
+        {isLoading && <TypingIndicator avatarProfile={avatarProfile} />}
         <div ref={bottomRef} />
       </div>
     </div>

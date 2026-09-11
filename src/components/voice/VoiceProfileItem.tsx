@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { Pause, Pencil, Play, Trash2 } from "lucide-react";
+import { Music, Pause, Pencil, Play, Trash2 } from "lucide-react";
 import { deleteVoiceProfile, getProfileImageUrl, renameVoiceProfile, type VoiceProfile } from "../../services/voiceProfiles";
-import { formatDuration, initials, sortProfiles } from "./voiceUtils";
+import { formatDuration, sortProfiles } from "./voiceUtils";
 import VoiceProfileEditor from "./VoiceProfileEditor";
 
 interface Props {
@@ -140,10 +140,10 @@ export default function VoiceProfileItem({
             />
           ) : (
             <span
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-zinc-700 bg-zinc-700 text-xs font-semibold text-white"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-zinc-700 bg-zinc-800"
               aria-hidden="true"
             >
-              {initials(profile.name)}
+              <Music className="h-5 w-5 text-zinc-500" />
             </span>
           )}
           <div className="min-w-0 flex-1 rounded-none border border-transparent px-2 py-1">

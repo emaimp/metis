@@ -85,6 +85,7 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
     voiceSelections,
     voiceProfiles,
     selectedProfileId,
+    activeProfile,
     voiceForSend,
     voiceLabel,
     voiceFull,
@@ -925,6 +926,7 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
         audioLoadingId={audioLoadingId}
         audioPlayingId={audioPlayingId}
         audioDisabled={!isTtsEnabled}
+        avatarProfile={activeProfile}
         onPlayRequest={(m) => void playMessageAudio(m)}
         onPauseRequest={() => pauseMessageAudio()}
         onGenerateAudio={(m) => void generateMessageAudio(m)}

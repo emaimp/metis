@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, ExternalLink, FileText, Image as ImageIcon, X } from "lucide-react";
+import { AlertTriangle, Bot, ExternalLink, FileText, Image as ImageIcon, X } from "lucide-react";
 import { openPath } from "@tauri-apps/plugin-opener";
 import type { Message } from "../../types/chat";
 import MarkdownBubble from "./MarkdownBubble";
 import MessagePlayer from "./MessagePlayer";
+import { getProfileImageUrl, type VoiceProfile } from "../../services/voiceProfiles";
 
 interface Props {
   message: Message;
@@ -16,6 +17,7 @@ interface Props {
   onGenerateAudio?: (message: Message) => void;
   onRegenerateAudio?: (message: Message) => void;
   onAudioEnded?: (message: Message) => void;
+  avatarProfile?: VoiceProfile | null;
 }
 
 export default function ChatMessage({
@@ -29,10 +31,16 @@ export default function ChatMessage({
   onGenerateAudio,
   onRegenerateAudio,
   onAudioEnded,
+  avatarProfile,
 }: Props) {
   const isUser = message.role === "user";
   const isSystem = message.role === "system";
   const [fullscreen, setFullscreen] = useState<string | null>(null);
+  const [avatarFailed, setAvatarFailed] = useState(false);
+
+  useEffect(() => {
+    setAvatarFailed(false);
+  }, [avatarProfile?.id]);
 
   // Volatile cache: keep blob: URLs alive while bubble is visible.
   // Do NOT revoke on React.StrictMode remount — that would invalidate the preview.
@@ -84,13 +92,22 @@ export default function ChatMessage({
     <>
       <div className={`flex w-full ${isUser ? "justify-end" : "justify-start"}`}>
         <div className={`flex max-w-[75%] gap-3 ${isUser ? "flex-row-reverse" : "flex-row"}`}>
-          {/* Avatar — only for AI */}
+          {/* Avatar — only for AI, shows selected voice */}
           {!isUser && (
             <div
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-zinc-700 bg-zinc-800 text-xs font-semibold text-zinc-100"
+              className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border border-zinc-700 bg-zinc-700"
               aria-hidden
             >
-              AI
+              {avatarProfile && avatarProfile.has_image && !avatarFailed ? (
+                <img
+                  src={getProfileImageUrl(avatarProfile.id)}
+                  alt={avatarProfile.name}
+                  className="h-full w-full object-cover"
+                  onError={() => setAvatarFailed(true)}
+                />
+              ) : (
+                <Bot className="h-8 w-8 shrink-0 text-zinc-200" />
+              )}
             </div>
           )}
 
