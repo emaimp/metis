@@ -271,9 +271,9 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
       const result = await sendChatMessage({
         chatId,
         message: text,
+        model: selectedModel,
         document: fileKind === "document" ? file : null,
         image: fileKind === "image" ? file : null,
-        model: selectedModel,
         tts: isTtsEnabled && isFreeChat ? true : undefined,
         voice: profileId || !voice ? undefined : voice,
         voiceProfileId: profileId ?? undefined,

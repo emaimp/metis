@@ -106,9 +106,9 @@ export async function deleteChat(chatId: string): Promise<void> {
 export interface SendChatMessageOptions {
   chatId: string;
   message: string;
+  model: string;
   document?: File | null;
   image?: File | null;
-  model: string;
   tts?: boolean;
   voice?: string;
   voiceProfileId?: string;
@@ -123,9 +123,9 @@ export async function sendChatMessage(
   const {
     chatId,
     message,
+    model,
     document,
     image,
-    model,
     tts,
     voice,
     voiceProfileId,
@@ -147,9 +147,9 @@ export async function sendChatMessage(
 
   const formData = new FormData();
   formData.append("message", message);
+  formData.append("model", model.trim());
   if (document) formData.append("document", document);
   if (image) formData.append("image", image);
-  formData.append("model", model.trim());
   if (tts) formData.append("tts", "true");
   if (tts && voice) formData.append("voice", voice);
   if (tts && voiceProfileId) formData.append("voice_profile_id", voiceProfileId);
