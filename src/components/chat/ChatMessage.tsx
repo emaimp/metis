@@ -94,19 +94,21 @@ export default function ChatMessage({
         <div className={`flex gap-3 ${isUser ? "max-w-[75%] flex-row-reverse" : "w-full flex-row"}`}>
           {/* Avatar — only for AI, shows selected voice — shifted left to align text with input border */}
           {!isUser && (
-            <div
-              className="flex h-12 w-12 shrink-0 -ml-8 items-center justify-center overflow-hidden rounded-full border border-zinc-700 bg-zinc-700 sm:-ml-10"
-              aria-hidden
-            >
-              {avatarProfile && avatarProfile.has_image && !avatarFailed ? (
-                <img
-                  src={getProfileImageUrl(avatarProfile.id)}
-                  alt={avatarProfile.name}
-                  className="h-full w-full object-cover"
-                  onError={() => setAvatarFailed(true)}
-                />
-              ) : (
-                <Bot className="h-8 w-8 shrink-0 text-zinc-200" />
+            <div className="relative -ml-8 shrink-0 sm:-ml-10" aria-hidden>
+              <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-full border border-zinc-700 bg-zinc-700">
+                {avatarProfile && avatarProfile.has_image && !avatarFailed ? (
+                  <img
+                    src={getProfileImageUrl(avatarProfile.id)}
+                    alt={avatarProfile.name}
+                    className="h-full w-full object-cover"
+                    onError={() => setAvatarFailed(true)}
+                  />
+                ) : (
+                  <Bot className="h-8 w-8 shrink-0 text-zinc-200" />
+                )}
+              </div>
+              {message.status === "sending" && !message.content && (
+                <span className="absolute -inset-1 animate-spin rounded-full border-2 border-transparent border-t-zinc-200" />
               )}
             </div>
           )}

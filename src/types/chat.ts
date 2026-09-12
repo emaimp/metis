@@ -145,6 +145,16 @@ export interface MessageAudioResult {
   sample_rate: number;
 }
 
+// ---- Streaming (POST /chats/{id}/messages/stream, SSE) ----
+
+export type StreamDonePayload = Extract<SendMessageResult, { kind: "free" }> & {
+  tts_error: string | null;
+};
+
+export interface StreamCallbacks {
+  onDelta: (text: string) => void;
+}
+
 // Tool definitions — extensible for future tools
 export type ToolId = "@tool_rename" | "@tool_categorize";
 

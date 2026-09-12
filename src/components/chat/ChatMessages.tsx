@@ -12,6 +12,7 @@ import { getProfileImageUrl, type VoiceProfile } from "../../services/voiceProfi
 interface Props {
   messages: Message[];
   isLoading?: boolean;
+  isStreaming?: boolean;
   historyLoading?: boolean;
   renamingId?: string | null;
   audioCache?: Record<string, string>;
@@ -51,28 +52,27 @@ function HistorySkeleton() {
     </div>
   );
 }
-// Animated typing indicator while waiting for the assistant
-function TypingIndicator({ avatarProfile }: { avatarProfile?: VoiceProfile | null }) {
+// Loading ring around the bot avatar while the assistant is thinking
+function ThinkingRing({ avatarProfile }: { avatarProfile?: VoiceProfile | null }) {
   return (
-    <div className="flex w-full justify-start">
+    <div className="flex w-full justify-start" role="status" aria-label="Assistant is thinking">
       <div className="flex w-full gap-3">
-        <div className="flex h-12 w-12 shrink-0 -ml-8 items-center justify-center overflow-hidden rounded-full border border-zinc-700 bg-zinc-700 sm:-ml-10">
-          {avatarProfile && avatarProfile.has_image ? (
-            <img
-              src={getProfileImageUrl(avatarProfile.id)}
-              alt={avatarProfile.name}
-              className="h-full w-full object-cover"
-            />
-          ) : (
-            <Bot className="h-8 w-8 shrink-0 text-zinc-200" />
-          )}
-        </div>
-        <div className="rounded-2xl rounded-bl-md border border-zinc-700/50 bg-zinc-800 px-4 py-3">
-          <div className="flex items-center gap-1.5">
-            <span className="h-2 w-2 animate-bounce rounded-full bg-zinc-400 [animation-delay:-0.3s]" />
-            <span className="h-2 w-2 animate-bounce rounded-full bg-zinc-400 [animation-delay:-0.15s]" />
-            <span className="h-2 w-2 animate-bounce rounded-full bg-zinc-400" />
+        <div className="relative -ml-8 shrink-0 sm:-ml-10">
+          <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-full border border-zinc-700 bg-zinc-700">
+            {avatarProfile && avatarProfile.has_image ? (
+              <img
+                src={getProfileImageUrl(avatarProfile.id)}
+                alt={avatarProfile.name}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <Bot className="h-8 w-8 shrink-0 text-zinc-200" />
+            )}
           </div>
+          <span
+            className="absolute -inset-1 animate-spin rounded-full border-2 border-transparent border-t-zinc-200"
+            aria-hidden
+          />
         </div>
       </div>
     </div>
@@ -82,6 +82,7 @@ function TypingIndicator({ avatarProfile }: { avatarProfile?: VoiceProfile | nul
 export default function ChatMessages({
   messages,
   isLoading,
+  isStreaming,
   historyLoading,
   renamingId,
   audioCache,
@@ -123,7 +124,7 @@ export default function ChatMessages({
     scrollToBottom("smooth");
   };
 
-  // Switching chats shows neutral skeletons — typing is only for real generation
+  // Switching chats shows neutral skeletons — the ring is only for real generation
   if (historyLoading) {
     return <HistorySkeleton />;
   }
@@ -208,7 +209,7 @@ export default function ChatMessages({
             )}
           </div>
         ))}
-        {isLoading && <TypingIndicator avatarProfile={avatarProfile} />}
+        {isLoading && !isStreaming && <ThinkingRing avatarProfile={avatarProfile} />}
         <div ref={bottomRef} />
       </div>
     </div>

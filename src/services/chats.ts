@@ -5,6 +5,8 @@ import type {
   MessageAudioResult,
   SendMessageResult,
   ServerMessage,
+  StreamCallbacks,
+  StreamDonePayload,
 } from "../types/chat";
 import { getApiUrl } from "./chat";
 
@@ -116,12 +118,9 @@ export interface SendChatMessageOptions {
   existingCategories?: string;
 }
 
-// POST /chats/{id}/messages (multipart/form-data)
-export async function sendChatMessage(
-  options: SendChatMessageOptions
-): Promise<SendMessageResult> {
+// Shared FormData builder — canonical order message → model → payload → context
+function buildChatFormData(options: SendChatMessageOptions): FormData {
   const {
-    chatId,
     message,
     model,
     document,
@@ -133,7 +132,6 @@ export async function sendChatMessage(
     existingCategories,
   } = options;
 
-  if (!chatId) throw new Error("chatId is required");
   if (!message || !message.trim()) throw new Error("Message cannot be empty");
   if (!model || !model.trim()) throw new Error("Model is required — select a model from GET /models");
   if (voice && voiceProfileId) {
@@ -156,6 +154,21 @@ export async function sendChatMessage(
   if (existingFiles) formData.append("existing_files", existingFiles);
   if (existingCategories)
     formData.append("existing_categories", existingCategories);
+  return formData;
+}
+
+export type StreamChatMessageOptions = Omit<
+  SendChatMessageOptions,
+  "existingFiles" | "existingCategories"
+>;
+
+// POST /chats/{id}/messages (multipart/form-data)
+export async function sendChatMessage(
+  options: SendChatMessageOptions
+): Promise<SendMessageResult> {
+  const { chatId } = options;
+  if (!chatId) throw new Error("chatId is required");
+  const formData = buildChatFormData(options);
 
   const res = await fetch(
     `${getApiUrl()}/chats/${encodeURIComponent(chatId)}/messages`,
@@ -185,6 +198,166 @@ export async function sendChatMessage(
     };
   }
   throw new Error("Unexpected server response");
+}
+
+// POST /chats/{id}/messages/stream (SSE: delta → done | error).
+// Same fields as sendChatMessage except existing_files/existing_categories:
+// tool mentions (@tool_*) are rejected 400 server-side — use the blocking endpoint.
+export async function sendChatMessageStream(
+  options: StreamChatMessageOptions,
+  callbacks: StreamCallbacks,
+  signal?: AbortSignal
+): Promise<StreamDonePayload> {
+  const { chatId } = options;
+  if (!chatId) throw new Error("chatId is required");
+  const formData = buildChatFormData(options);
+
+  const res = await fetch(
+    `${getApiUrl()}/chats/${encodeURIComponent(chatId)}/messages/stream`,
+    { method: "POST", body: formData, signal }
+  );
+  // Pre-stream errors (400/404/500) come as normal JSON, not SSE
+  if (!res.ok) {
+    const data = await parseJson(res);
+    throwDetail(data, res);
+  }
+  if (!res.body) throw new Error("Streaming not supported by this browser");
+  // Fallback: server answered JSON instead of event-stream
+  const contentType = res.headers.get("content-type") ?? "";
+  if (!contentType.includes("text/event-stream")) {
+    const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    if (isRecord(data.user_message) && isRecord(data.assistant_message)) {
+      const user_message = asServerMessage(data.user_message);
+      const assistant_message = asServerMessage(data.assistant_message);
+      const chat = data.chat as unknown as ChatMeta;
+      return {
+        kind: "free",
+        user_message,
+        assistant_message,
+        chat,
+        audio_base64: typeof data.audio_base64 === "string" ? data.audio_base64 : null,
+        mime_type: typeof data.mime_type === "string" ? data.mime_type : null,
+        sample_rate: typeof data.sample_rate === "number" ? data.sample_rate : null,
+        tts_error: typeof data.tts_error === "string" ? data.tts_error : null,
+      };
+    }
+    throw new Error("Unexpected server response");
+  }
+
+  const reader = res.body.getReader();
+  // Explicit UTF-8: split multibyte sequences across chunks are reassembled
+  // via { stream: true }; a final flush handles a trailing partial sequence.
+  const decoder = new TextDecoder("utf-8");
+  let buffer = "";
+  let malformedDeltas = 0;
+
+  const parseBlock = (block: string): { event: string; data: string } | null => {
+    let event = "";
+    let data = "";
+    for (const rawLine of block.split("\n")) {
+      // Tolerate CRLF line endings from the server
+      const line = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
+      if (line.startsWith("event:")) event = line.slice(6).trim();
+      else if (line.startsWith("data:")) {
+        const piece = line.slice(5).trimStart();
+        data += (data ? "\n" : "") + (piece.endsWith("\r") ? piece.slice(0, -1) : piece);
+      }
+    }
+    if (!event) return null;
+    return { event, data };
+  };
+
+  const handleDelta = (raw: string): void => {
+    try {
+      const payload = JSON.parse(raw) as { text?: unknown };
+      if (typeof payload.text === "string" && payload.text) {
+        callbacks.onDelta(payload.text);
+      }
+    } catch {
+      malformedDeltas += 1;
+      if (import.meta.env.DEV) {
+        console.warn(`[stream] ignoring malformed delta #${malformedDeltas}`);
+      }
+    }
+  };
+
+  const extractBlocks = (): string[] => {
+    // Split on blank line, accepting LF or CRLF separators
+    const parts = buffer.split(/\r?\n\r?\n/);
+    buffer = parts.pop() ?? "";
+    return parts;
+  };
+
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    for (const block of extractBlocks()) {
+      const parsed = parseBlock(block);
+      if (!parsed) continue;
+      if (parsed.event === "delta") {
+        handleDelta(parsed.data);
+      } else if (parsed.event === "done") {
+        const data = JSON.parse(parsed.data) as Record<string, unknown>;
+        if (!isRecord(data.user_message) || !isRecord(data.assistant_message)) {
+          throw new Error("Unexpected server response");
+        }
+        const user_message = asServerMessage(data.user_message);
+        const assistant_message = asServerMessage(data.assistant_message);
+        const chat = data.chat as unknown as ChatMeta;
+        return {
+          kind: "free",
+          user_message,
+          assistant_message,
+          chat,
+          audio_base64: typeof data.audio_base64 === "string" ? data.audio_base64 : null,
+          mime_type: typeof data.mime_type === "string" ? data.mime_type : null,
+          sample_rate: typeof data.sample_rate === "number" ? data.sample_rate : null,
+          tts_error: typeof data.tts_error === "string" ? data.tts_error : null,
+        };
+      } else if (parsed.event === "error") {
+        let detail = "Stream error";
+        try {
+          const payload = JSON.parse(parsed.data) as { detail?: unknown };
+          if (typeof payload.detail === "string" && payload.detail) detail = payload.detail;
+        } catch {
+          if (parsed.data) detail = parsed.data;
+        }
+        throw new Error(detail);
+      }
+    }
+  }
+  // Flush a trailing partial UTF-8 sequence and process a final block
+  // in case the server closed right after `done` without a trailing blank line.
+  buffer += decoder.decode();
+  const tail = buffer.trim();
+  if (tail) {
+    const parsed = parseBlock(tail);
+    if (parsed?.event === "delta") {
+      handleDelta(parsed.data);
+    } else if (parsed?.event === "done") {
+      try {
+        const data = JSON.parse(parsed.data) as Record<string, unknown>;
+        if (isRecord(data.user_message) && isRecord(data.assistant_message)) {
+          return {
+            kind: "free",
+            user_message: asServerMessage(data.user_message),
+            assistant_message: asServerMessage(data.assistant_message),
+            chat: data.chat as unknown as ChatMeta,
+            audio_base64: typeof data.audio_base64 === "string" ? data.audio_base64 : null,
+            mime_type: typeof data.mime_type === "string" ? data.mime_type : null,
+            sample_rate: typeof data.sample_rate === "number" ? data.sample_rate : null,
+            tts_error: typeof data.tts_error === "string" ? data.tts_error : null,
+          };
+        }
+      } catch {
+        // fall through to the closed-without-done error below
+      }
+    } else if (parsed?.event === "error") {
+      throw new Error(parsed.data || "Stream error");
+    }
+  }
+  throw new Error("Stream closed without done");
 }
 
 // Raw-bytes download URLs (GET .../attachments/{id}, GET .../audios/{id})

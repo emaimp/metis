@@ -1,4 +1,4 @@
-import { Send } from "lucide-react";
+import { Send, Square } from "lucide-react";
 import { useChatInput } from "../../hooks/useChatInput";
 import ChatFilePreview from "./ChatFilePreview";
 import ChatModelSelector from "./ChatModelSelector";
@@ -24,6 +24,8 @@ interface Props {
   voiceLabel?: string;
   voiceFull?: string;
   onVoiceOpen?: () => void;
+  isStreaming?: boolean;
+  onStop?: () => void;
 }
 
 export default function ChatInput({
@@ -38,6 +40,8 @@ export default function ChatInput({
   voiceLabel = "default",
   voiceFull = "default",
   onVoiceOpen,
+  isStreaming = false,
+  onStop,
 }: Props) {
   const {
     value,
@@ -163,13 +167,13 @@ export default function ChatInput({
 
                 <button
                   type="button"
-                  onClick={handleSend}
-                  disabled={!canSend}
+                  onClick={isStreaming ? onStop : handleSend}
+                  disabled={isStreaming ? false : !canSend}
                   className="flex h-8 w-8 shrink-0 items-center justify-center rounded-none bg-transparent text-zinc-300 hover:bg-zinc-700 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
-                  aria-label="Send message"
-                  title="Send (Enter)"
+                  aria-label={isStreaming ? "Stop streaming" : "Send message"}
+                  title={isStreaming ? "Stop" : "Send (Enter)"}
                 >
-                  <Send className="h-4 w-4" />
+                  {isStreaming ? <Square className="h-4 w-4" /> : <Send className="h-4 w-4" />}
                 </button>
               </div>
             </div>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { BulkRenameItem, ChatMeta, Message, ServerMessage } from "../../types/chat";
 import { getModels } from "../../services/chat";
-import { createChat, deleteMessageAudio, getAttachmentUrl, getAudioUrl, getChat, requestMessageAudio, sendChatMessage } from "../../services/chats";
+import { createChat, deleteMessageAudio, getAttachmentUrl, getAudioUrl, getChat, requestMessageAudio, sendChatMessage, sendChatMessageStream } from "../../services/chats";
 import { VoiceDialog } from "../voice";
 import { useVoiceProfiles } from "../../hooks/useVoiceProfiles";
 import {
@@ -102,6 +102,13 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
   // Chats auto-created by an in-flight send render from local state; skip refetch
   const justCreatedRef = useRef<Set<string>>(new Set());
   const activeChatIdRef = useRef<string | null>(activeChatId);
+  // Streaming (POST .../messages/stream): abort + bubble id for Stop button
+  const abortRef = useRef<AbortController | null>(null);
+  // Chat that owns the in-flight stream — guards the abort-on-switch effect
+  // against aborting a stream whose own auto-created chat just got selected.
+  const streamChatIdRef = useRef<string | null>(null);
+  const [streamingId, setStreamingId] = useState<string | null>(null);
+  const streamTextRef = useRef<string>("");
 
   useEffect(() => {
     activeChatIdRef.current = activeChatId;
@@ -168,9 +175,24 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
   useEffect(() => {
     const cached = cachedUrlsRef.current;
     return () => {
+      abortRef.current?.abort();
       cached.forEach((u) => URL.revokeObjectURL(u));
     };
   }, []);
+
+  // Navigating AWAY mid-stream aborts it (server compensates: nothing persisted).
+  // Scoped by streamChatIdRef: selecting the auto-created chat of the stream
+  // itself (first message) must NOT abort — that was bug "Streaming stopped"
+  // on every first reply.
+  useEffect(() => {
+    if (abortRef.current && streamChatIdRef.current !== activeChatId) {
+      abortRef.current.abort();
+      abortRef.current = null;
+      streamChatIdRef.current = null;
+      setStreamingId(null);
+      streamTextRef.current = "";
+    }
+  }, [activeChatId]);
 
   function base64ToUrl(base64: string, mimeType?: string): string | null {
     try {
@@ -191,6 +213,10 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
   const setLoading = (value: boolean) => {
     setIsLoading(value);
     onLoadingChange?.(value);
+  };
+
+  const handleStop = () => {
+    abortRef.current?.abort();
   };
 
   const handleSend = async (
@@ -245,9 +271,10 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
     setLoading(true);
 
     try {
+      const isFreeChat = !isRename && !isCategorize;
       let existingFiles: string | undefined;
       let existingCategories: string | undefined;
-      if (file) {
+      if (!isFreeChat && file) {
         const ext = getExtension(file.name);
         const dir = filePath ? getDirFromPath(filePath) : "";
         if (dir) {
@@ -265,16 +292,126 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
       }
       const viewChatId = chatId;
 
-      const isFreeChat = !isRename && !isCategorize;
       const profileId = selectedProfileId;
       const voice = voiceForSend;
+
+      // Free chat → SSE streaming (POST .../messages/stream).
+      // Tools stay on the blocking endpoint (stream rejects @tool_* with 400).
+      if (isFreeChat) {
+        const streamId = `a-stream-${Date.now()}`;
+        streamTextRef.current = "";
+        const controller = new AbortController();
+        abortRef.current = controller;
+        streamChatIdRef.current = viewChatId;
+        setStreamingId(streamId);
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: streamId,
+            role: "assistant",
+            content: "",
+            timestamp: nowTime(),
+            status: "sending",
+          },
+        ]);
+        try {
+          const done = await sendChatMessageStream(
+            {
+              chatId,
+              message: text,
+              model: selectedModel,
+              document: fileKind === "document" ? file : null,
+              image: fileKind === "image" ? file : null,
+              tts: isTtsEnabled ? true : undefined,
+              voice: profileId || !voice ? undefined : voice,
+              voiceProfileId: profileId ?? undefined,
+            },
+            {
+              onDelta: (chunk) => {
+                if (activeChatIdRef.current !== viewChatId) return;
+                streamTextRef.current += chunk;
+                const full = streamTextRef.current;
+                setMessages((prev) =>
+                  prev.map((m) => (m.id === streamId ? { ...m, content: full } : m))
+                );
+              },
+            },
+            controller.signal
+          );
+          onChatUpdated?.(done.chat);
+          if (activeChatIdRef.current !== viewChatId) return;
+
+          const serverUser = serverToUi(done.user_message);
+          if (file && fileKind) {
+            serverUser.attachments = [{ name: file.name, type: fileKind, previewUrl, path: filePath ?? undefined }];
+          }
+          const assistantMsg = serverToUi(done.assistant_message);
+          setMessages((prev) => [
+            ...prev.filter((m) => m.id !== optimisticId && m.id !== streamId),
+            serverUser,
+            assistantMsg,
+          ]);
+          if (done.audio_base64) {
+            const url = base64ToUrl(done.audio_base64, done.mime_type ?? undefined);
+            if (url) {
+              cacheAudioUrl(assistantMsg.id, url);
+              setAudioPlayingId(assistantMsg.id);
+            }
+          }
+          if (done.tts_error) {
+            setMessages((prev) => [
+              ...prev,
+              {
+                id: `s-${Date.now()}`,
+                role: "system",
+                content: `TTS failed: ${done.tts_error} — regenerate it from the message.`,
+                timestamp: nowTime(),
+                status: "error",
+              },
+            ]);
+          }
+        } catch (e) {
+          if (controller.signal.aborted || (e instanceof DOMException && e.name === "AbortError")) {
+            if (activeChatIdRef.current !== viewChatId) return;
+            setMessages((prev) => [
+              ...prev.filter((m) => m.id !== streamId),
+              {
+                id: `s-${Date.now()}`,
+                role: "system",
+                content: "Streaming stopped — nothing was saved",
+                timestamp: nowTime(),
+                status: "sent",
+              },
+            ]);
+            return;
+          }
+          if (activeChatIdRef.current !== viewChatId) return;
+          const detail = e instanceof Error ? e.message : "Unknown error";
+          setMessages((prev) => [
+            ...prev.filter((m) => m.id !== streamId),
+            {
+              id: `s-${Date.now()}`,
+              role: "system",
+              content: detail,
+              timestamp: nowTime(),
+              status: "error",
+            },
+          ]);
+        } finally {
+          abortRef.current = null;
+          streamChatIdRef.current = null;
+          setStreamingId(null);
+        }
+        return;
+      }
+
       const result = await sendChatMessage({
         chatId,
         message: text,
         model: selectedModel,
         document: fileKind === "document" ? file : null,
         image: fileKind === "image" ? file : null,
-        tts: isTtsEnabled && isFreeChat ? true : undefined,
+        tts: undefined,
         voice: profileId || !voice ? undefined : voice,
         voiceProfileId: profileId ?? undefined,
         existingFiles,
@@ -946,6 +1083,7 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
       <ChatMessages
         messages={messages}
         isLoading={isLoading}
+        isStreaming={streamingId !== null}
         historyLoading={historyLoading}
         renamingId={renamingId}
         audioCache={audioCache}
@@ -978,6 +1116,8 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
         voiceLabel={voiceLabel}
         voiceFull={voiceFull}
         onVoiceOpen={() => setVoiceOpen(true)}
+        isStreaming={streamingId !== null}
+        onStop={handleStop}
       />
       <VoiceDialog
         open={voiceOpen}
