@@ -4,6 +4,7 @@ import { TOOL_DEFS } from "../types/chat";
 
 interface UseChatInputOptions {
   disabled?: boolean;
+  selectedModel?: string;
   onSend: (
     message: string,
     file: File | null,
@@ -13,7 +14,7 @@ interface UseChatInputOptions {
   onBulkSend?: (message: string, paths: string[], dir: string) => void;
 }
 
-export function useChatInput({ disabled, onSend, onBulkSend }: UseChatInputOptions) {
+export function useChatInput({ disabled, selectedModel, onSend, onBulkSend }: UseChatInputOptions) {
   const [value, setValue] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [fileKind, setFileKind] = useState<"document" | "image" | null>(null);
@@ -36,7 +37,8 @@ export function useChatInput({ disabled, onSend, onBulkSend }: UseChatInputOptio
   const modelRef = useRef<HTMLDivElement>(null);
 
   const hasBulk = bulkPaths.length > 0;
-  const canSend = (value.trim().length > 0 || file !== null || hasBulk) && !disabled;
+  const hasModel = !!selectedModel?.trim();
+  const canSend = (value.trim().length > 0 || file !== null || hasBulk) && hasModel && !disabled;
 
   useEffect(() => {
     if (!menuOpen && !mentionOpen && !modelMenuOpen) return;
@@ -200,6 +202,10 @@ export function useChatInput({ disabled, onSend, onBulkSend }: UseChatInputOptio
   };
 
   const handleSend = () => {
+    if (!selectedModel?.trim()) {
+      setError("Select a model to send");
+      return;
+    }
     if (!canSend) return;
     const msg = value.trim();
     if (!msg) {

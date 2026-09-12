@@ -74,7 +74,7 @@ export default function ChatInput({
     handleKeyDown,
     handleSelect,
     handleScroll,
-  } = useChatInput({ disabled, onSend, onBulkSend });
+  } = useChatInput({ disabled, selectedModel, onSend, onBulkSend });
 
   return (
     <div className="shrink-0 border-t border-zinc-800 bg-zinc-950 p-3 sm:p-4">

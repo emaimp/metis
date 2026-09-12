@@ -107,7 +107,7 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
     activeChatIdRef.current = activeChatId;
   }, [activeChatId]);
 
-  // Load Ollama models once
+  // Load active LLM models once (GET /models)
   useEffect(() => {
     let cancelled = false;
     getModels()
@@ -199,6 +199,19 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
     fileKind: "document" | "image" | null,
     filePath?: string | null
   ) => {
+    if (!selectedModel.trim()) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `s-${Date.now()}`,
+          role: "system",
+          content: "Select a model to send",
+          timestamp: nowTime(),
+          status: "error",
+        },
+      ]);
+      return;
+    }
     const isRename = text.includes("@tool_rename");
     const isCategorize = text.includes("@tool_categorize");
 
@@ -260,7 +273,7 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
         message: text,
         document: fileKind === "document" ? file : null,
         image: fileKind === "image" ? file : null,
-        model: selectedModel || undefined,
+        model: selectedModel,
         tts: isTtsEnabled && isFreeChat ? true : undefined,
         voice: profileId || !voice ? undefined : voice,
         voiceProfileId: profileId ?? undefined,
@@ -348,6 +361,19 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
 
   // Bulk: same instruction applied sequentially to each file
   const handleBulkSend = async (text: string, paths: string[], dir: string) => {
+    if (!selectedModel.trim()) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `s-${Date.now()}`,
+          role: "system",
+          content: "Select a model to send",
+          timestamp: nowTime(),
+          status: "error",
+        },
+      ]);
+      return;
+    }
     const isRename = text.includes("@tool_rename");
     const isCategorize = text.includes("@tool_categorize");
     if (!isRename && !isCategorize) {
@@ -453,7 +479,7 @@ export default function ChatContainer({ onLoadingChange, activeChatId, onChatCre
         const result = await sendChatMessage({
           chatId: bulkChatId,
           message: text,
-          model: selectedModel || undefined,
+          model: selectedModel,
           document: isImg ? null : file,
           image: isImg ? file : null,
           existingFiles,

@@ -31,16 +31,16 @@ export default function ChatModelSelector({
         aria-haspopup="listbox"
         title={selectedModel || "Select model"}
       >
-        <span className="truncate">{selectedModel || (models.length === 0 ? "No models" : "Auto")}</span>
+        <span className="truncate">{selectedModel || (models.length === 0 ? "No models" : "Select model")}</span>
         <ChevronDown className={`h-3 w-3 shrink-0 text-zinc-500 transition-transform ${modelMenuOpen ? "rotate-180" : ""}`} />
       </button>
       {modelMenuOpen && (
         <div
           role="listbox"
-          className="absolute bottom-full right-0 mb-2 max-h-48 w-56 overflow-auto border border-zinc-800 bg-zinc-900 p-1 shadow-xl"
+          className="absolute bottom-full right-0 mb-2 max-h-35 w-40 overflow-auto border border-zinc-800 bg-zinc-900 p-1 shadow-xl"
         >
           {models.length === 0 ? (
-            <p className="px-3 py-2 text-xs text-zinc-500">No models available — Ollama unreachable</p>
+            <p className="px-3 py-2 text-xs text-zinc-500">LLM server unreachable</p>
           ) : (
             models.map((m) => (
               <button

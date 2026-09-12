@@ -24,7 +24,7 @@ export function getApiUrl(): string {
   return (url ?? "http://localhost:8000").replace(/\/$/, "");
 }
 
-// Fetch Ollama models from GET /models
+// Fetch active models from GET /models
 export async function getModels(): Promise<string[]> {
   const apiUrl = getApiUrl();
   const res = await fetch(`${apiUrl}/models`);
@@ -34,7 +34,7 @@ export async function getModels(): Promise<string[]> {
     throw new Error(detail);
   }
   if (Array.isArray(data.models)) return data.models as string[];
-  return [];
+  throw new Error("Unexpected server response");
 }
 
 // Fetch voice categories from GET /voices

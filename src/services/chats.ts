@@ -108,7 +108,7 @@ export interface SendChatMessageOptions {
   message: string;
   document?: File | null;
   image?: File | null;
-  model?: string;
+  model: string;
   tts?: boolean;
   voice?: string;
   voiceProfileId?: string;
@@ -135,6 +135,7 @@ export async function sendChatMessage(
 
   if (!chatId) throw new Error("chatId is required");
   if (!message || !message.trim()) throw new Error("Message cannot be empty");
+  if (!model || !model.trim()) throw new Error("Model is required — select a model from GET /models");
   if (voice && voiceProfileId) {
     throw new Error("voice and voice_profile_id are mutually exclusive");
   }
@@ -148,7 +149,7 @@ export async function sendChatMessage(
   formData.append("message", message);
   if (document) formData.append("document", document);
   if (image) formData.append("image", image);
-  if (model) formData.append("model", model);
+  formData.append("model", model.trim());
   if (tts) formData.append("tts", "true");
   if (tts && voice) formData.append("voice", voice);
   if (tts && voiceProfileId) formData.append("voice_profile_id", voiceProfileId);
